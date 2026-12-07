@@ -1,0 +1,9 @@
+[project]
+name = "octa-ai-core"
+version = "0.0.1"
+description = "Local-first FastAPI AI & retrieval backend for OCTA Browser"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

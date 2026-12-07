@@ -1,0 +1,28 @@
+:root,
+[data-theme='obsidian'] {
+  --octa-bg: #080c14;
+  --octa-surface: #0f1623;
+  --octa-elevated: #162033;
+  --octa-border: #233048;
+  --octa-text: #eef3fb;
+  --octa-muted: #90a2bf;
+  --octa-accent: #38bdf8;
+  --octa-accent-soft: rgba(56, 189, 248, 0.14);
+  --octa-teal: #2dd4bf;
+  --octa-warning: #fbbf24;
+  --octa-danger: #f87171;
+}
+
+[data-theme='daylight'] {
+  --octa-bg: #f4f7fb;
+  --octa-surface: #ffffff;
+  --octa-elevated: #eaf0f7;
+  --octa-border: #d0dbe8;
+  --octa-text: #0f172a;
+  --octa-muted: #4b5d78;
+  --octa-accent: #0284c7;
+  --octa-accent-soft: rgba(2, 132, 199, 0.12);
+  --octa-teal: #0d9488;
+  --octa-warning: #d97706;
+  --octa-danger: #dc2626;
+}

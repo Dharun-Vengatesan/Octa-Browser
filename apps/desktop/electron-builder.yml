@@ -1,0 +1,66 @@
+appId: io.octabrowser.desktop
+productName: OCTA
+copyright: Copyright © 2026 OCTA Contributors
+electronVersion: "35.7.5"
+asar: true
+npmRebuild: false
+
+directories:
+  output: ../../release
+  buildResources: build
+
+files:
+  - dist/**/*
+  - dist-electron/**/*
+  - package.json
+  - "!node_modules/**/*"
+  - "!src/**/*"
+  - "!electron/**/*"
+  - "!tests/**/*"
+
+extraResources:
+  - from: ../../services/ai-core/app
+    to: ai-core/app
+  - from: ../../services/ai-core/requirements.txt
+    to: ai-core/requirements.txt
+  - from: ../../services/ai-core/pyproject.toml
+    to: ai-core/pyproject.toml
+
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: zip
+      arch:
+        - x64
+
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  perMachine: false
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: OCTA Browser
+
+mac:
+  category: public.app-category.productivity
+  target:
+    - target: dmg
+      arch:
+        - x64
+        - arm64
+    - target: zip
+      arch:
+        - x64
+        - arm64
+
+linux:
+  category: Network;WebBrowser
+  target:
+    - target: AppImage
+      arch:
+        - x64
+    - target: deb
+      arch:
+        - x64

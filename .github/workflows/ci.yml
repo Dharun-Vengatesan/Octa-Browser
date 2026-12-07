@@ -1,0 +1,38 @@
+name: OCTA CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  desktop-and-core:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Build and typecheck desktop
+        run: |
+          npm run build
+          npm run typecheck
+
+      - name: Run desktop unit tests
+        run: npm run test:desktop
+
+      - name: Install ai-core dependencies and run pytest
+        run: |
+          python -m pip install -r services/ai-core/requirements.txt
+          python -m pytest -c services/ai-core/pyproject.toml services/ai-core/tests -v

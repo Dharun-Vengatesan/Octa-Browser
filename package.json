@@ -1,0 +1,30 @@
+{
+  "name": "octa-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "OCTA (Omni-Contextual Technology Assistant) - Privacy-First, AI-Native Desktop Browser",
+  "workspaces": [
+    "apps/desktop",
+    "packages/shared-types",
+    "packages/shared-config"
+  ],
+  "scripts": {
+    "dev": "npm --workspace=apps/desktop run dev",
+    "build": "npm --workspace=packages/shared-types run build && npm --workspace=packages/shared-config run build && npm --workspace=apps/desktop run build",
+    "start": "npm --workspace=apps/desktop run start",
+    "package:dir": "npm run build && npm --workspace=apps/desktop run package:dir",
+    "package:win": "npm run build && npm --workspace=apps/desktop run package:win",
+    "test:desktop": "npm --workspace=apps/desktop run test",
+    "test:e2e": "npm --workspace=apps/desktop run test:e2e",
+    "test:ai-core": "python -m pytest -c services/ai-core/pyproject.toml services/ai-core/tests",
+    "typecheck": "npm --workspace=apps/desktop run typecheck",
+    "lint": "npm --workspace=apps/desktop run lint"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "allowScripts": {
+    "electron@35.7.5": true,
+    "esbuild@0.25.12": true
+  }
+}
