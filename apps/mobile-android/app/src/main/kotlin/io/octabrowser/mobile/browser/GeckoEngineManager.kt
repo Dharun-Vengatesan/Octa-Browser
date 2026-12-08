@@ -31,17 +31,19 @@ class GeckoEngineManager(
         cb.setCookieBehavior(ContentBlocking.CookieBehavior.ACCEPT_FIRST_PARTY_AND_ISOLATE_OTHERS)
         cb.setStrictSocialTrackingProtection(true)
 
-        rtSettings.allowInsecureConnections = if (settings.httpsOnly) {
-            GeckoRuntimeSettings.HTTPS_ONLY
-        } else {
-            GeckoRuntimeSettings.ALLOW_ALL
-        }
+        rtSettings.setAllowInsecureConnections(
+            if (settings.httpsOnly) {
+                GeckoRuntimeSettings.HTTPS_ONLY
+            } else {
+                GeckoRuntimeSettings.ALLOW_ALL
+            }
+        )
 
         if (settings.dohProvider == DohProviderOption.SYSTEM || settings.dohProvider.trrUri.isBlank()) {
-            rtSettings.trustedRecursiveResolverMode = GeckoRuntimeSettings.TRR_MODE_OFF
+            rtSettings.setTrustedRecursiveResolverMode(GeckoRuntimeSettings.TRR_MODE_OFF)
         } else {
-            rtSettings.trustedRecursiveResolverMode = GeckoRuntimeSettings.TRR_MODE_ONLY
-            rtSettings.trustedRecursiveResolverUri = settings.dohProvider.trrUri
+            rtSettings.setTrustedRecursiveResolverMode(GeckoRuntimeSettings.TRR_MODE_ONLY)
+            rtSettings.setTrustedRecursiveResolverUri(settings.dohProvider.trrUri)
         }
     }
 
