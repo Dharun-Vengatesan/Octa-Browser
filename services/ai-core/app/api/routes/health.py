@@ -28,6 +28,7 @@ async def public_health() -> PublicHealthResponse:
 )
 async def authenticated_health(
     check_ollama: bool = Query(default=False),
+    ollama_endpoint: str | None = Query(default=None),
     _: str = Depends(verify_launch_token),
 ) -> AuthenticatedHealthResponse:
     """Authenticated system health endpoint for the OCTA Electron main process."""
@@ -36,7 +37,8 @@ async def authenticated_health(
     ollama_models: list[str] = []
 
     if check_ollama:
-        ollama_reachable, ollama_models = await probe_ollama(settings.ollama_endpoint)
+        target = ollama_endpoint or settings.ollama_endpoint
+        ollama_reachable, ollama_models = await probe_ollama(target)
 
     return AuthenticatedHealthResponse(
         status="ok",

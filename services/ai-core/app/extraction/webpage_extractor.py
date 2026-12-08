@@ -123,7 +123,9 @@ class WebpageExtractor:
             response = await client.get(
                 result.url,
                 follow_redirects=True,
-                headers={"User-Agent": "OCTA-Browser/0.0.3 (Privacy-First Research)"},
+                headers={
+                    "User-Agent": "OCTA-Browser/0.1.0 (https://github.com/Dharun-Vengatesan/Octa-Browser)"
+                },
             )
             content_type = response.headers.get("content-type", "").lower()
             if response.status_code != 200 or "html" not in content_type:

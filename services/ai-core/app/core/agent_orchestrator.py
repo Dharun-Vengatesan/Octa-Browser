@@ -97,8 +97,20 @@ def validate_raw_steps(
                 rejected.append(f"Rejected '{tool}' with unsafe or missing URL '{url}'.")
                 continue
 
-        target = str(item.get("target")).strip()[:160] if item.get("target") else None
-        value = str(item.get("value")).strip()[:1000] if item.get("value") is not None else None
+        raw_target = (
+            item.get("target")
+            or item.get("field")
+            or item.get("selector")
+            or item.get("element")
+            or item.get("label")
+        )
+        raw_value = item.get("value") if item.get("value") is not None else item.get("text")
+        target = str(raw_target).strip()[:160] if raw_target else None
+        value = str(raw_value).strip()[:1000] if raw_value is not None else None
+
+        if tool in {"fill", "click"} and not target:
+            rejected.append(f"Rejected '{tool}' missing required target.")
+            continue
 
         if tool == "fill" and target:
             lower_target = target.lower()
@@ -163,12 +175,17 @@ class AgentOrchestrator:
         warnings: list[str] = []
         rejected_all: list[str] = []
 
+        raw_fallback = self._deterministic_fallback_plan(
+            req.instruction, req.open_tabs, req.active_tab_id
+        )
+        fallback_validated, fallback_rejected = validate_raw_steps(raw_fallback)
+
         if req.ai_mode != "offline":
             llm_steps = await self._plan_with_ollama(req)
             if llm_steps is not None:
                 validated, rejected = validate_raw_steps(llm_steps)
                 rejected_all.extend(rejected)
-                if validated:
+                if validated and len(validated) >= len(fallback_validated):
                     return AutopilotPlanResponse(
                         instruction=req.instruction,
                         planner_used=f"Ollama ({req.model})",
@@ -179,27 +196,23 @@ class AgentOrchestrator:
                     )
                 warnings.extend(rejected)
                 warnings.append(
-                    "Ollama returned no valid approved steps; falling back to deterministic local planner."
+                    "Ollama output was incomplete; falling back to deterministic local planner."
                 )
 
-        raw_fallback = self._deterministic_fallback_plan(
-            req.instruction, req.open_tabs, req.active_tab_id
-        )
-        validated, rejected = validate_raw_steps(raw_fallback)
-        rejected_all.extend(rejected)
-        if not validated and not rejected:
+        rejected_all.extend(fallback_rejected)
+        if not fallback_validated and not fallback_rejected:
             warnings.append(
                 "Could not infer a structured browser action from the instruction. Try phrasing like 'go to https://example.com and scroll down'."
             )
         else:
             warnings.append(
-                "Planned with deterministic local rule engine (Ollama offline or unavailable)."
+                "Planned with deterministic local rule engine (Ollama offline or incomplete)."
             )
 
         return AutopilotPlanResponse(
             instruction=req.instruction,
             planner_used="Deterministic Local Planner",
-            steps=validated,
+            steps=fallback_validated,
             rejected_steps=rejected_all,
             warnings=warnings,
             latency_ms=int((time.perf_counter() - started) * 1000),
@@ -221,7 +234,11 @@ class AgentOrchestrator:
             "Allowed tools ONLY: open_tab, switch_tab, close_tab, navigate, back, forward, reload, "
             "scroll, click, fill, find_in_page, extract_context, screenshot.\n"
             "NEVER invent shell, code-execution, or file:// tools.\n"
-            'Return strict JSON: {"steps":[{"tool":"navigate","description":"...","url":"https://..."}]}\n'
+            'Always include exact keys: navigate={"tool":"navigate","url":"https://..."}, '
+            'fill={"tool":"fill","target":"field_name","value":"text"}, '
+            'click={"tool":"click","target":"Button Text"}, '
+            'scroll={"tool":"scroll","direction":"down","amount_px":500}.\n'
+            'Return strict JSON: {"steps":[...]}\n'
             f"Active tab: {req.active_tab_url or 'octa://home'}\n"
             f"Open tabs:\n{tabs_desc}\n\n"
             f"User instruction: {req.instruction}"

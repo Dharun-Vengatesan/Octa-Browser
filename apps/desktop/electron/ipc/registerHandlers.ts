@@ -167,7 +167,7 @@ export function registerIpcHandlers(deps: {
 
   handle(IPC_CHANNELS.AI_CORE_HEALTH, (checkOllama?: boolean) => {
     const settings = db.getSettings();
-    return aiCore.checkHealth(settings.aiMode, Boolean(checkOllama));
+    return aiCore.checkHealth(settings.aiMode, Boolean(checkOllama), settings.ollamaEndpoint);
   });
 
   handle(IPC_CHANNELS.AI_SEARCH_RUN, async (input: AISearchRequestInput) => {

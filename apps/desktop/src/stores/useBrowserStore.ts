@@ -376,7 +376,7 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
       api.privacy.getSnapshot(),
       api.system.getVersions(),
       api.system.getMetrics(),
-      api.aiCore.getHealth(false)
+      api.aiCore.getHealth(true)
     ]);
 
     document.documentElement.setAttribute('data-theme', settings.theme);
@@ -404,12 +404,38 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
       aiCore
     });
 
+    let pollCount = 0;
     const intervalId = window.setInterval(async () => {
+      pollCount += 1;
+      const prev = get().aiCore;
+      const shouldProbeOllama = !prev.reachable || pollCount % 3 === 0;
       const [nextPrivacy, nextHealth] = await Promise.all([
         api.privacy.getSnapshot(),
-        api.aiCore.getHealth(false)
+        api.aiCore.getHealth(shouldProbeOllama)
       ]);
-      set({ privacy: nextPrivacy, aiCore: nextHealth });
+
+      const mergedHealth = shouldProbeOllama
+        ? nextHealth
+        : {
+            ...nextHealth,
+            ollamaReachable: prev.ollamaReachable,
+            ollamaModels: prev.ollamaModels
+          };
+
+      if (shouldProbeOllama && nextHealth.reachable) {
+        const [nextOllamaStatus, nextModels] = await Promise.all([
+          api.live.getOllamaStatus(),
+          api.assistant.listOllamaModels()
+        ]);
+        set({
+          privacy: nextPrivacy,
+          aiCore: mergedHealth,
+          ollamaStatus: nextOllamaStatus,
+          ollamaModels: nextModels
+        });
+      } else {
+        set({ privacy: nextPrivacy, aiCore: mergedHealth });
+      }
     }, 3000);
 
     return () => {
@@ -504,6 +530,19 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
     document.documentElement.setAttribute('data-theme', updated.theme);
     const privacy = await api.privacy.getSnapshot();
     set({ settings: updated, privacy });
+
+    if (
+      patch.ollamaEndpoint !== undefined ||
+      patch.preferredLocalModel !== undefined ||
+      patch.aiMode !== undefined
+    ) {
+      const [aiCore, ollamaStatus, ollamaModels] = await Promise.all([
+        api.aiCore.getHealth(true),
+        api.live.getOllamaStatus(),
+        api.assistant.listOllamaModels()
+      ]);
+      set({ aiCore, ollamaStatus, ollamaModels });
+    }
   },
 
   setCloudApiKey: async (apiKey) => {
@@ -567,8 +606,24 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
   refreshAICoreHealth: async (checkOllama = false) => {
     const api = window.octaAPI;
     if (!api) return;
-    const aiCore = await api.aiCore.getHealth(checkOllama);
-    set({ aiCore });
+    const prev = get().aiCore;
+    const next = await api.aiCore.getHealth(checkOllama);
+    const aiCore = checkOllama
+      ? next
+      : {
+          ...next,
+          ollamaReachable: prev.ollamaReachable,
+          ollamaModels: prev.ollamaModels
+        };
+    if (checkOllama) {
+      const [ollamaStatus, ollamaModels] = await Promise.all([
+        api.live.getOllamaStatus(),
+        api.assistant.listOllamaModels()
+      ]);
+      set({ aiCore, ollamaStatus, ollamaModels });
+    } else {
+      set({ aiCore });
+    }
   },
 
   refreshHistory: async () => {

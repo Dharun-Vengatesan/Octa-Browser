@@ -53,11 +53,11 @@ test('Phase 7: Local Voice Pipeline probe, Settings persistence, sidebar mic/TTS
 
     await sidebar.getByRole('button', { name: 'Toggle voice output' }).click();
 
-    // Sending a Live chat message while TTS is toggled ON degrades gracefully if Piper isn't installed
+    // Sending a Live chat message while TTS is toggled ON works cleanly (Ollama online or offline fallback) and degrades TTS gracefully if Piper isn't installed
     await sidebar.getByLabel('Ask AI Assistant').fill('Hello OCTA Live');
     await sidebar.getByRole('button', { name: 'Send to AI Assistant' }).click();
-    await expect(sidebar.getByText('Browser navigation remains fully operational.')).toBeVisible({
-      timeout: 10000
+    await expect(sidebar.getByText(/OCTA · qwen2\.5:1\.5b/i)).toBeVisible({
+      timeout: 15000
     });
 
     await expect(

@@ -133,8 +133,17 @@ export class AICoreManager {
     });
   }
 
-  async checkHealth(aiMode: AIMode, checkOllama = false): Promise<AICoreHealth> {
-    const url = `http://127.0.0.1:${this.port}/api/v1/health?check_ollama=${checkOllama ? 'true' : 'false'}`;
+  async checkHealth(
+    aiMode: AIMode,
+    checkOllama = false,
+    ollamaEndpoint?: string
+  ): Promise<AICoreHealth> {
+    const endpointQuery = ollamaEndpoint
+      ? `&ollama_endpoint=${encodeURIComponent(ollamaEndpoint)}`
+      : '';
+    const url = `http://127.0.0.1:${this.port}/api/v1/health?check_ollama=${
+      checkOllama ? 'true' : 'false'
+    }${endpointQuery}`;
     try {
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 2000);

@@ -168,7 +168,9 @@ class WikipediaSearchProvider(SearchProvider):
                         "srlimit": min(limit, 6),
                         "format": "json",
                     },
-                    headers={"User-Agent": "OCTA-Browser/0.0.3"},
+                    headers={
+                        "User-Agent": "OCTA-Browser/0.1.0 (https://github.com/Dharun-Vengatesan/Octa-Browser)"
+                    },
                 )
                 if response.status_code != 200:
                     raise SearchUnavailableError(
