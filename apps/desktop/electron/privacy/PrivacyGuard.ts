@@ -1,8 +1,10 @@
 import crypto from 'node:crypto';
-import { BrowserWindow, session, webContents, type Session } from 'electron';
+import path from 'node:path';
+import { app, BrowserWindow, session, webContents, type Session } from 'electron';
 import type {
   AppSettings,
   ClearDataOptions,
+  DownloadEntry,
   ExternalServiceSummary,
   PendingPermissionPrompt,
   PermissionEvent,
@@ -76,6 +78,7 @@ export class PrivacyGuard {
     this.configureShellCsp(deps.isDev);
     this.configureWebSessionPermissions();
     this.configureWebSessionRequests();
+    this.configureDownloads();
   }
 
   updateSettings(next: AppSettings): void {
@@ -455,6 +458,55 @@ export class PrivacyGuard {
     } catch {
       // Ignore malformed URLs.
     }
+  }
+
+  private configureDownloads(): void {
+    this.webSession.on('will-download', (_event, item) => {
+      const id = crypto.randomUUID();
+      const safeName = path.basename(item.getFilename() || 'download.bin');
+      const savePath = path.join(app.getPath('downloads'), safeName);
+      item.setSavePath(savePath);
+
+      const startedAt = new Date().toISOString();
+      const emitList = () => {
+        if (!this.mainWindow.isDestroyed() && !this.mainWindow.webContents.isDestroyed()) {
+          this.mainWindow.webContents.send(
+            IPC_CHANNELS.DOWNLOADS_UPDATED,
+            this.db.listDownloads()
+          );
+        }
+      };
+
+      const recordState = (state: DownloadEntry['state']) => {
+        this.db.upsertDownload({
+          id,
+          filename: safeName,
+          url: item.getURL(),
+          savePath: item.getSavePath() || savePath,
+          totalBytes: item.getTotalBytes(),
+          receivedBytes: item.getReceivedBytes(),
+          state,
+          startedAt
+        });
+        emitList();
+      };
+
+      recordState('progressing');
+
+      item.on('updated', (_ev, state) => {
+        recordState(state === 'interrupted' ? 'interrupted' : 'progressing');
+      });
+
+      item.once('done', (_ev, state) => {
+        const mapped: DownloadEntry['state'] =
+          state === 'completed'
+            ? 'completed'
+            : state === 'cancelled'
+              ? 'cancelled'
+              : 'interrupted';
+        recordState(mapped);
+      });
+    });
   }
 
   recordAISharedPages(urls: string[]): void {

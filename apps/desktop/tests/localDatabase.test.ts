@@ -140,4 +140,126 @@ describe('LocalDatabase', () => {
     expect(db.listResearchSessions()).toHaveLength(0);
     db.close();
   });
+
+  it('persists multi-turn live conversations, messages, clearing, deletion, and voice config', () => {
+    const db = createTempDb();
+    const conv = db.createConversation('New Conversation');
+    expect(db.listConversations()).toHaveLength(1);
+
+    const afterUser = db.appendConversationMessage({
+      conversationId: conv.id,
+      role: 'user',
+      content: 'OCTA, explain this webpage.'
+    });
+    expect(afterUser?.title).toBe('OCTA, explain this webpage.');
+    expect(afterUser?.messages).toHaveLength(1);
+
+    const afterAssistant = db.appendConversationMessage({
+      conversationId: conv.id,
+      role: 'assistant',
+      content: 'It covers local-first browsing.',
+      modelUsed: 'qwen2.5:1.5b',
+      inferenceLocation: 'local',
+      pagesProcessed: ['https://example.org/cryo']
+    });
+    expect(afterAssistant?.messages).toHaveLength(2);
+    expect(afterAssistant?.messages[1].pagesProcessed).toEqual(['https://example.org/cryo']);
+
+    const cleared = db.clearConversation(conv.id);
+    expect(cleared?.messages).toHaveLength(0);
+
+    db.deleteConversation(conv.id);
+    expect(db.listConversations()).toHaveLength(0);
+
+    const voice = db.saveVoiceConfiguration({ micEnabled: true, ttsEnabled: true });
+    expect(voice.micEnabled).toBe(true);
+    expect(db.getVoiceConfiguration().ttsEnabled).toBe(true);
+    db.close();
+  });
+
+  it('records and clears browser_actions and downloads in SQLite', () => {
+    const db = createTempDb();
+    db.recordBrowserAction({
+      tabId: 'tab-1',
+      actionType: 'scroll',
+      target: 'down',
+      status: 'succeeded',
+      detail: 'Scrolled down (500px)'
+    });
+    expect(db.listBrowserActions()).toHaveLength(1);
+    db.clearBrowserActions();
+    expect(db.listBrowserActions()).toHaveLength(0);
+
+    db.upsertDownload({
+      id: 'dl-1',
+      filename: 'report.pdf',
+      url: 'https://example.org/report.pdf',
+      savePath: 'C:\\Users\\test\\Downloads\\report.pdf',
+      totalBytes: 1024,
+      receivedBytes: 1024,
+      state: 'completed',
+      startedAt: new Date().toISOString()
+    });
+    expect(db.listDownloads()).toHaveLength(1);
+    db.clearDownloads();
+    expect(db.listDownloads()).toHaveLength(0);
+    db.close();
+  });
+
+  it('records, lists, updates, and clears automation_tasks and automation_history in SQLite', () => {
+    const db = createTempDb();
+    db.createAutomationTask({
+      id: 'task-1',
+      instruction: 'Open example and scroll down',
+      status: 'running',
+      plannerUsed: 'Deterministic Local Planner',
+      planJson: JSON.stringify([{ tool: 'navigate', target: 'https://example.org' }])
+    });
+    db.recordAutomationHistory({
+      taskId: 'task-1',
+      stepIndex: 0,
+      tool: 'navigate',
+      detail: 'Navigated to https://example.org',
+      status: 'succeeded'
+    });
+    db.updateAutomationTaskStatus('task-1', 'completed', null);
+
+    const history = db.listAutomationHistory();
+    expect(history).toHaveLength(1);
+    expect(history[0].taskId).toBe('task-1');
+    expect(history[0].tool).toBe('navigate');
+    expect(history[0].status).toBe('succeeded');
+
+    db.clearAutomationRecords();
+    expect(db.listAutomationHistory()).toHaveLength(0);
+    db.close();
+  });
+
+  it('creates, toggles, records runs, and deletes scheduled_tasks in SQLite', () => {
+    const db = createTempDb();
+    const task = db.createScheduledTask({
+      title: 'Solar Storage Watch',
+      taskType: 'topic_search',
+      target: 'sodium ion grid battery',
+      intervalMinutes: 30
+    });
+    expect(task.enabled).toBe(true);
+    expect(db.listScheduledTasks()).toHaveLength(1);
+
+    const paused = db.toggleScheduledTask(task.id, false);
+    expect(paused[0].enabled).toBe(false);
+
+    const ran = db.recordScheduledTaskRun({
+      taskId: task.id,
+      status: 'succeeded',
+      summary: 'Refreshed 3 grounded sources.',
+      intervalMinutes: 30
+    });
+    expect(ran[0].lastStatus).toBe('succeeded');
+    expect(ran[0].lastSummary).toBe('Refreshed 3 grounded sources.');
+
+    const remaining = db.deleteScheduledTask(task.id);
+    expect(remaining).toHaveLength(0);
+    db.close();
+  });
 });

@@ -166,6 +166,7 @@ export interface AppSettings {
   aiMode: AIMode;
   ollamaEndpoint: string;
   preferredLocalModel: string;
+  maxContextChars: number;
   cloudEndpoint: string;
   cloudModel: string;
   hasCloudApiKey: boolean;
@@ -352,6 +353,285 @@ export interface ResearchExportPayload {
   markdown: string;
   json: string;
   suggestedFilename: string;
+}
+
+export interface LiveMessage {
+  id: string;
+  conversationId: string;
+  role: 'user' | 'assistant' | 'system';
+  content: string;
+  modelUsed?: string | null;
+  inferenceLocation?: 'local' | 'extractive-local' | 'none' | null;
+  pagesProcessed: string[];
+  errorStatus?: string | null;
+  createdAt: string;
+}
+
+export interface LiveConversation {
+  id: string;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+  messages: LiveMessage[];
+}
+
+export interface LiveChatSendInput {
+  conversationId: string;
+  message: string;
+  selectedTabIds: string[];
+}
+
+export interface LiveChatResult {
+  conversation: LiveConversation;
+  ollamaReachable: boolean;
+  modelAvailable: boolean;
+  fallbackUsed: boolean;
+  fallbackReason?: string | null;
+  aborted?: boolean;
+}
+
+export interface OllamaStatus {
+  ollamaReachable: boolean;
+  endpoint: string;
+  configuredModel: string;
+  modelAvailable: boolean;
+  availableModels: string[];
+}
+
+export interface VoiceConfiguration {
+  micEnabled: boolean;
+  ttsEnabled: boolean;
+  ttsVoice: string;
+  silenceMs: number;
+  updatedAt: string;
+}
+
+export interface VoicePipelineStatus {
+  sttAvailable: boolean;
+  ttsAvailable: boolean;
+  sttEngine: string;
+  ttsEngine: string;
+  vadMode: 'silero-vad' | 'energy-rms';
+  sttBinaryPath?: string | null;
+  sttModelPath?: string | null;
+  ttsBinaryPath?: string | null;
+  ttsModelPath?: string | null;
+  warnings: string[];
+}
+
+export interface VoiceTranscribeResult {
+  available: boolean;
+  vadDetectedSpeech: boolean;
+  transcript: string;
+  sttEngine: string;
+  vadMode: 'silero-vad' | 'energy-rms';
+  fallbackReason?: string | null;
+  latencyMs: number;
+}
+
+export interface VoiceSynthesizeResult {
+  available: boolean;
+  audioBase64?: string | null;
+  mimeType: string;
+  ttsEngine: string;
+  fallbackReason?: string | null;
+  latencyMs: number;
+}
+
+export interface PageHeading {
+  level: number;
+  text: string;
+}
+
+export interface PageLink {
+  text: string;
+  href: string;
+}
+
+export interface PageContextSnapshot {
+  tabId: string;
+  title: string;
+  url: string;
+  text: string;
+  headings: PageHeading[];
+  links: PageLink[];
+}
+
+export type BrowserActionType =
+  | 'navigate'
+  | 'back'
+  | 'forward'
+  | 'reload'
+  | 'scroll'
+  | 'click'
+  | 'fill'
+  | 'find_in_page'
+  | 'screenshot'
+  | 'extract_context';
+
+export interface BrowserActionRequest {
+  tabId?: string;
+  action: BrowserActionType;
+  url?: string;
+  direction?: 'up' | 'down' | 'top' | 'bottom';
+  amountPx?: number;
+  target?: string;
+  value?: string;
+  confirmed?: boolean;
+}
+
+export interface BrowserActionResult {
+  success: boolean;
+  action: BrowserActionType;
+  message: string;
+  requiresConfirmation?: boolean;
+  confirmationReason?: string;
+  screenshotDataUrl?: string;
+  pageContext?: PageContextSnapshot;
+  matchesFound?: number;
+}
+
+export interface BrowserActionRecord {
+  id: string;
+  tabId: string;
+  actionType: BrowserActionType;
+  target: string;
+  status: 'succeeded' | 'blocked' | 'confirmation_required' | 'failed';
+  detail: string;
+  createdAt: string;
+}
+
+export interface DownloadEntry {
+  id: string;
+  filename: string;
+  url: string;
+  savePath: string;
+  totalBytes: number;
+  receivedBytes: number;
+  state: 'progressing' | 'completed' | 'cancelled' | 'interrupted';
+  startedAt: string;
+}
+
+export type AutopilotToolName =
+  | 'open_tab'
+  | 'switch_tab'
+  | 'close_tab'
+  | 'navigate'
+  | 'back'
+  | 'forward'
+  | 'reload'
+  | 'scroll'
+  | 'click'
+  | 'fill'
+  | 'find_in_page'
+  | 'extract_context'
+  | 'screenshot';
+
+export type AutopilotStepStatus =
+  | 'pending'
+  | 'running'
+  | 'awaiting_approval'
+  | 'completed'
+  | 'blocked'
+  | 'failed'
+  | 'stopped';
+
+export interface AutopilotStepState {
+  stepIndex: number;
+  tool: AutopilotToolName;
+  description: string;
+  url?: string | null;
+  tabId?: string | null;
+  direction?: 'up' | 'down' | 'top' | 'bottom' | null;
+  amountPx?: number | null;
+  target?: string | null;
+  value?: string | null;
+  requiresConfirmation: boolean;
+  confirmationReason?: string | null;
+  status: AutopilotStepStatus;
+  resultMessage?: string | null;
+}
+
+export type AutopilotRunStatus =
+  | 'idle'
+  | 'planning'
+  | 'running'
+  | 'awaiting_approval'
+  | 'completed'
+  | 'stopped'
+  | 'failed';
+
+export interface AutopilotTaskState {
+  enabled: boolean;
+  taskId: string | null;
+  instruction: string;
+  plannerUsed: string;
+  status: AutopilotRunStatus;
+  currentStepIndex: number;
+  steps: AutopilotStepState[];
+  rejectedSteps: string[];
+  warnings: string[];
+  error?: string | null;
+}
+
+export interface AutomationHistoryEntry {
+  id: string;
+  taskId: string;
+  stepIndex: number;
+  tool: string;
+  detail: string;
+  status: string;
+  createdAt: string;
+}
+
+export type IntelligenceIntent =
+  | 'summarize_tabs'
+  | 'compare_tabs'
+  | 'diff_products'
+  | 'research_topic'
+  | 'save_research'
+  | 'chat';
+
+export interface IntelligenceCommandInput {
+  command: string;
+  selectedTabIds: string[];
+  conversationId?: string | null;
+  activeSessionId?: string | null;
+  providerPreference?: ProviderPreference;
+  cloudAuthorized?: boolean;
+}
+
+export interface IntelligenceCommandResult {
+  intent: IntelligenceIntent;
+  answer: string;
+  claims: AnswerClaim[];
+  comparisonMatrix: ResearchComparisonRow[];
+  citations: ResearchCitation[];
+  sourcesProcessed: string[];
+  providerUsed: string;
+  inferenceLocation: 'local' | 'cloud' | 'extractive-local' | 'none';
+  requiresTabSelection: boolean;
+  savedFilePath?: string | null;
+  createdSessionId?: string | null;
+  conversation?: LiveConversation | null;
+  warnings: string[];
+  latencyMs: number;
+}
+
+export type ScheduledTaskType = 'topic_search' | 'session_refresh';
+
+export interface ScheduledResearchTask {
+  id: string;
+  title: string;
+  taskType: ScheduledTaskType;
+  target: string;
+  intervalMinutes: number;
+  enabled: boolean;
+  lastRunAt?: string | null;
+  nextRunAt: string;
+  lastStatus: 'pending' | 'succeeded' | 'failed';
+  lastSummary?: string | null;
+  createdAt: string;
 }
 
 export interface ViewportBounds {

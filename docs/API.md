@@ -49,3 +49,18 @@ Probes loopback Ollama `/api/tags` and returns `{ reachable, endpoint, models }`
 
 ### `POST /api/v1/research/analyze`
 Executes multi-source research summarization, comparison (`comparison_matrix`), or contextual Q&A across `sources` where `excluded == false`, returning organized `citations` and validated `claims`.
+
+### `POST /api/v1/live/chat` & `GET /api/v1/ollama/status`
+Executes multi-turn continuous OCTA Live conversation (`qwen2.5:1.5b` default) over strictly selected webpage context framed as untrusted data, or probes loopback Ollama availability.
+
+### `POST /api/v1/page-context/extract`
+Extracts readable page text, heading outlines, and sanitized links using `trafilatura` when available with safe HTML fallback.
+
+### `POST /api/v1/autopilot/plan`
+Parses natural-language automation instructions into strictly validated tool steps (`open_tab`, `switch_tab`, `close_tab`, `navigate`, `back`, `forward`, `reload`, `scroll`, `click`, `fill`, `find_in_page`, `extract_context`, `screenshot`), rejecting shell/JS/unsafe URLs and flagging sensitive targets with `requires_confirmation: true`.
+
+### `POST /api/v1/intelligence/route`
+Unified multi-tab OCTA Intelligence command router (`summarize_tabs`, `compare_tabs`, `diff_products`, `research_topic`, `save_research`) operating strictly on explicitly authorized tabs or active research sources.
+
+### `GET /api/v1/voice/status`, `POST /api/v1/voice/transcribe`, & `POST /api/v1/voice/synthesize`
+Honest local probe for `whisper.cpp` STT, `Piper TTS`, and VAD (`silero-vad` or PCM RMS energy fallback), plus offline 16 kHz mono WAV transcription and WAV speech synthesis.

@@ -30,3 +30,10 @@ Additional isolation rules:
 - **Fail-Closed Auth**: `/api/v1/health` validates `X-OCTA-Token` using constant-time `hmac.compare_digest` and returns `503` if unconfigured or `401` if invalid.
 - **Restricted CORS**: `CORSMiddleware` allows only local dev origins without wildcard `*` or credentials.
 - **Disabled Public API Docs**: `docs_url=None` and `redoc_url=None` in Phase 1.
+
+## Prompt Injection, Autopilot & Voice Safeguards
+
+- **Prompt-Injection Sanitization**: `ResearchService`, `IntelligenceService`, `AssistantService`, and `LiveChatService` sanitize instruction-like patterns inside untrusted webpage text (`sanitize_untrusted_source_text`) and wrap each webpage inside explicit `[UNTRUSTED SOURCE | URL: ...]` boundaries.
+- **Zero Silent Tab Access**: `TabManager.extractSelectedTabContent` runs only on tabs explicitly authorized by the user; excluded research sources (`excluded: true`) are filtered prior to AI dispatch.
+- **Autopilot Tool Allowlist**: `AgentOrchestrator` and `BrowserActionService` allowlist safe browser tools only (blocking `exec_shell`, `eval_js`, `file://`, `javascript:`, sensitive `password`/`cvv`/`card` fields) and require interactive confirmation before sensitive click/checkout/submit targets, with an immediate Emergency Stop.
+- **Local Voice Subprocesses**: `VoiceService` runs validated local `whisper.cpp` and `piper` executables with `shell=False`, temporary file cleanup, and honest availability reporting without silent cloud fallback.

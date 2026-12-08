@@ -29,6 +29,9 @@ const BookmarksPage = lazy(() =>
 const AboutPage = lazy(() =>
   import('./pages/AboutPage').then((m) => ({ default: m.AboutPage }))
 );
+const DownloadsPage = lazy(() =>
+  import('./pages/DownloadsPage').then((m) => ({ default: m.DownloadsPage }))
+);
 
 function getInternalBase(url: string): string {
   const idx = url.indexOf('?');
@@ -65,6 +68,19 @@ export const App: React.FC = () => {
     assistantResult,
     assistantLoading,
     ollamaModels,
+    liveConversations,
+    activeConversationId,
+    liveLoading,
+    ollamaStatus,
+    voiceConfig,
+    voiceStatus,
+    voiceSpeaking,
+    voiceNote,
+    downloads,
+    lastActionResult,
+    autopilotState,
+    automationHistory,
+    scheduledTasks,
     researchSessions,
     activeResearchSessionId,
     researchLoading,
@@ -94,6 +110,31 @@ export const App: React.FC = () => {
     toggleAssistantTabSelection,
     runAssistantAnalyze,
     refreshOllamaModels,
+    refreshOllamaStatus,
+    selectLiveConversation,
+    createLiveConversation,
+    sendLiveMessage,
+    stopLiveResponse,
+    clearLiveConversation,
+    deleteLiveConversation,
+    saveVoiceConfig,
+    refreshVoiceStatus,
+    transcribeAndSendVoice,
+    stopVoiceOutput,
+    executeBrowserAction,
+    refreshDownloads,
+    clearDownloads,
+    setAutopilotEnabled,
+    startAutopilotTask,
+    approveAutopilotStep,
+    emergencyStopAutopilot,
+    refreshAutomationHistory,
+    clearAutomationHistory,
+    runIntelligenceCommand,
+    createScheduledTask,
+    toggleScheduledTask,
+    runScheduledTaskNow,
+    deleteScheduledTask,
     selectResearchSession,
     createResearchSession,
     deleteResearchSession,
@@ -214,6 +255,7 @@ export const App: React.FC = () => {
                   settings={settings}
                   loading={researchLoading}
                   exportPreview={researchExportPreview}
+                  scheduledTasks={scheduledTasks}
                   onSelectSession={selectResearchSession}
                   onCreateSession={createResearchSession}
                   onDeleteSession={deleteResearchSession}
@@ -223,6 +265,10 @@ export const App: React.FC = () => {
                   onAnalyze={analyzeResearchSession}
                   onExportPreview={exportResearchSession}
                   onSaveExportFile={saveResearchExportFile}
+                  onCreateScheduledTask={createScheduledTask}
+                  onToggleScheduledTask={toggleScheduledTask}
+                  onRunScheduledTaskNow={runScheduledTaskNow}
+                  onDeleteScheduledTask={deleteScheduledTask}
                   onOpenNewTab={(url) => void newTab(url)}
                 />
               );
@@ -232,12 +278,16 @@ export const App: React.FC = () => {
                   settings={settings}
                   aiCore={aiCore}
                   sitePermissions={privacy.sitePermissions}
+                  voiceConfig={voiceConfig}
+                  voiceStatus={voiceStatus}
                   onUpdateSettings={updateSettings}
                   onSetCloudApiKey={setCloudApiKey}
                   onRefreshAICore={refreshAICoreHealth}
                   onClearBrowsingData={clearBrowsingData}
                   onRemoveSitePermission={removeSitePermission}
                   onHibernateInactive={() => hibernateInactiveTabs(true)}
+                  onSaveVoiceConfig={saveVoiceConfig}
+                  onRefreshVoiceStatus={refreshVoiceStatus}
                 />
               );
             case INTERNAL_URLS.PRIVACY:
@@ -259,6 +309,14 @@ export const App: React.FC = () => {
                   onNavigate={(url) => void navigate(url)}
                   onToggleBookmark={toggleBookmark}
                   onClearData={clearBrowsingData}
+                />
+              );
+            case INTERNAL_URLS.DOWNLOADS:
+              return (
+                <DownloadsPage
+                  downloads={downloads}
+                  onRefresh={refreshDownloads}
+                  onClear={clearDownloads}
                 />
               );
             case INTERNAL_URLS.ABOUT:
@@ -373,14 +431,45 @@ export const App: React.FC = () => {
           <Suspense fallback={<LazyFallback />}>
             <AISidebar
               tabs={browser.tabs}
+              activeTab={activeTab}
               settings={settings}
               selectedTabIds={selectedAssistantTabIds}
               result={assistantResult}
               loading={assistantLoading}
               ollamaModels={ollamaModels}
+              liveConversations={liveConversations}
+              activeConversationId={activeConversationId}
+              liveLoading={liveLoading}
+              ollamaStatus={ollamaStatus}
+              voiceConfig={voiceConfig}
+              voiceStatus={voiceStatus}
+              voiceSpeaking={voiceSpeaking}
+              voiceNote={voiceNote}
+              lastActionResult={lastActionResult}
+              autopilotState={autopilotState}
+              automationHistory={automationHistory}
               onToggleTab={toggleAssistantTabSelection}
               onAnalyze={runAssistantAnalyze}
+              onExecuteAction={executeBrowserAction}
+              onSetAutopilotEnabled={setAutopilotEnabled}
+              onStartAutopilotTask={startAutopilotTask}
+              onApproveAutopilotStep={approveAutopilotStep}
+              onEmergencyStopAutopilot={emergencyStopAutopilot}
+              onRefreshAutomationHistory={refreshAutomationHistory}
+              onClearAutomationHistory={clearAutomationHistory}
               onRefreshModels={refreshOllamaModels}
+              onRefreshOllamaStatus={refreshOllamaStatus}
+              onSelectConversation={selectLiveConversation}
+              onCreateConversation={createLiveConversation}
+              onSendLiveMessage={sendLiveMessage}
+              onRunIntelligenceCommand={runIntelligenceCommand}
+              onStopLiveResponse={stopLiveResponse}
+              onClearConversation={clearLiveConversation}
+              onDeleteConversation={deleteLiveConversation}
+              onSaveVoiceConfig={saveVoiceConfig}
+              onRefreshVoiceStatus={refreshVoiceStatus}
+              onTranscribeAndSendVoice={transcribeAndSendVoice}
+              onStopVoiceOutput={stopVoiceOutput}
               onOpenSettings={() => void navigate(INTERNAL_URLS.SETTINGS)}
               onClose={() => toggleSidebar(false)}
             />

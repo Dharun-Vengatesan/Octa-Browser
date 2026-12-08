@@ -1,15 +1,19 @@
 import { app, BrowserWindow } from 'electron';
 import path from 'node:path';
 import { AICoreManager } from './ai/AICoreManager';
+import { AutopilotRunner } from './browser/AutopilotRunner';
+import { BrowserActionService } from './browser/BrowserActionService';
 import { TabManager } from './browser/TabManager';
 import { registerIpcHandlers } from './ipc/registerHandlers';
 import { PrivacyGuard } from './privacy/PrivacyGuard';
+import { ScheduledTaskManager } from './research/ScheduledTaskManager';
 import { LocalDatabase } from './storage/LocalDatabase';
 
 let mainWindow: BrowserWindow | null = null;
 let tabManager: TabManager | null = null;
 let db: LocalDatabase | null = null;
 let aiCore: AICoreManager | null = null;
+let scheduler: ScheduledTaskManager | null = null;
 
 function resolveRepoRoot(): string {
   // dist-electron/main.cjs lives under apps/desktop/dist-electron
@@ -98,10 +102,27 @@ if (!gotSingleInstanceLock) {
     });
 
     tabManager = new TabManager(mainWindow, privacyGuard.webSession, db);
+    const browserActions = new BrowserActionService(tabManager, db);
+    const autopilot = new AutopilotRunner({
+      mainWindow,
+      tabManager,
+      browserActions,
+      aiCore,
+      db
+    });
+    scheduler = new ScheduledTaskManager({
+      mainWindow,
+      db,
+      aiCore
+    });
+    scheduler.start();
 
     registerIpcHandlers({
       mainWindow,
       tabManager,
+      browserActions,
+      autopilot,
+      scheduler,
       db,
       privacyGuard,
       aiCore
@@ -109,6 +130,7 @@ if (!gotSingleInstanceLock) {
   });
 
   app.on('before-quit', () => {
+    scheduler?.stop();
     tabManager?.disposeAll();
     aiCore?.stop();
     db?.close();

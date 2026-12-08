@@ -21,6 +21,8 @@ import type {
   ResearchAction,
   ResearchExportPayload,
   ResearchSession,
+  ScheduledResearchTask,
+  ScheduledTaskType,
   TabInfo
 } from '@octa/shared-types';
 
@@ -31,6 +33,7 @@ interface ResearchPageProps {
   settings: AppSettings;
   loading: boolean;
   exportPreview: ResearchExportPayload | null;
+  scheduledTasks: ScheduledResearchTask[];
   onSelectSession: (sessionId: string) => void;
   onCreateSession: (title: string) => Promise<void>;
   onDeleteSession: (sessionId: string) => Promise<void>;
@@ -46,6 +49,15 @@ interface ResearchPageProps {
   }) => Promise<void>;
   onExportPreview: (sessionId: string) => Promise<void>;
   onSaveExportFile: (sessionId: string, format: 'markdown' | 'json') => Promise<void>;
+  onCreateScheduledTask: (input: {
+    title: string;
+    taskType: ScheduledTaskType;
+    target: string;
+    intervalMinutes: number;
+  }) => Promise<void>;
+  onToggleScheduledTask: (taskId: string, enabled: boolean) => Promise<void>;
+  onRunScheduledTaskNow: (taskId: string) => Promise<void>;
+  onDeleteScheduledTask: (taskId: string) => Promise<void>;
   onOpenNewTab: (url: string) => void;
 }
 
@@ -56,6 +68,7 @@ export const ResearchPage: React.FC<ResearchPageProps> = ({
   settings,
   loading,
   exportPreview,
+  scheduledTasks,
   onSelectSession,
   onCreateSession,
   onDeleteSession,
@@ -65,12 +78,19 @@ export const ResearchPage: React.FC<ResearchPageProps> = ({
   onAnalyze,
   onExportPreview,
   onSaveExportFile,
+  onCreateScheduledTask,
+  onToggleScheduledTask,
+  onRunScheduledTaskNow,
+  onDeleteScheduledTask,
   onOpenNewTab
 }) => {
   const [newTitle, setNewTitle] = useState('');
   const [selectedImportTabIds, setSelectedImportTabIds] = useState<string[]>([]);
   const [question, setQuestion] = useState('');
   const [cloudAuthorized, setCloudAuthorized] = useState(false);
+  const [scheduleTitle, setScheduleTitle] = useState('');
+  const [scheduleTarget, setScheduleTarget] = useState('');
+  const [scheduleInterval, setScheduleInterval] = useState(60);
 
   const activeSession = sessions.find((s) => s.id === activeSessionId) ?? sessions[0] ?? null;
   const webTabs = tabs.filter((t) => !t.isInternal);
@@ -518,6 +538,121 @@ export const ResearchPage: React.FC<ResearchPageProps> = ({
                 </pre>
               </section>
             )}
+
+            {/* Optional Local Scheduled Research Tasks */}
+            <section className="rounded-xl border border-octa-border bg-octa-surface p-4">
+              <div className="mb-3 flex items-center justify-between">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-octa-muted">
+                  Scheduled Local Research Tasks ({scheduledTasks.length})
+                </h3>
+                <span className="font-mono text-[10px] text-octa-teal">
+                  Local-Only · User Controlled
+                </span>
+              </div>
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const cleanedTarget = scheduleTarget.trim();
+                  if (!cleanedTarget) return;
+                  void onCreateScheduledTask({
+                    title: scheduleTitle.trim() || `Topic Watch: ${cleanedTarget}`,
+                    taskType: 'topic_search',
+                    target: cleanedTarget,
+                    intervalMinutes: scheduleInterval
+                  });
+                  setScheduleTitle('');
+                  setScheduleTarget('');
+                }}
+                className="mb-3 flex flex-wrap gap-2"
+              >
+                <input
+                  type="text"
+                  value={scheduleTitle}
+                  onChange={(e) => setScheduleTitle(e.target.value)}
+                  placeholder="Schedule title..."
+                  aria-label="Scheduled task title"
+                  className="min-w-[140px] flex-1 rounded-lg border border-octa-border bg-octa-bg px-2.5 py-1.5 text-xs text-octa-text"
+                />
+                <input
+                  type="text"
+                  value={scheduleTarget}
+                  onChange={(e) => setScheduleTarget(e.target.value)}
+                  placeholder="Research topic query..."
+                  aria-label="Scheduled task topic query"
+                  className="min-w-[180px] flex-1 rounded-lg border border-octa-border bg-octa-bg px-2.5 py-1.5 text-xs text-octa-text"
+                />
+                <select
+                  aria-label="Schedule interval"
+                  value={scheduleInterval}
+                  onChange={(e) => setScheduleInterval(Number(e.target.value))}
+                  className="rounded-lg border border-octa-border bg-octa-bg px-2 py-1.5 text-xs text-octa-text"
+                >
+                  <option value={15}>Every 15m</option>
+                  <option value={60}>Every 60m</option>
+                  <option value={360}>Every 6h</option>
+                </select>
+                <button
+                  type="submit"
+                  className="rounded-lg bg-octa-accent px-3 py-1.5 text-xs font-semibold text-slate-950 hover:opacity-90"
+                >
+                  Schedule Task
+                </button>
+              </form>
+
+              {scheduledTasks.length === 0 ? (
+                <p className="text-xs text-octa-muted">
+                  No local scheduled tasks configured. Add one above to run periodic topic refreshes.
+                </p>
+              ) : (
+                <div className="flex flex-col gap-2">
+                  {scheduledTasks.map((task) => (
+                    <div
+                      key={task.id}
+                      className="flex flex-col gap-1.5 rounded-lg border border-octa-border bg-octa-bg p-3 text-xs"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <span className="font-semibold text-octa-text">{task.title}</span>{' '}
+                          <span className="font-mono text-[10px] text-octa-muted">
+                            ({task.target} · every {task.intervalMinutes}m · {task.lastStatus})
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => void onToggleScheduledTask(task.id, !task.enabled)}
+                            className="rounded border border-octa-border bg-octa-surface px-2 py-1 text-[11px] text-octa-text"
+                          >
+                            {task.enabled ? 'Pause' : 'Resume'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void onRunScheduledTaskNow(task.id)}
+                            className="rounded border border-octa-teal/50 bg-octa-teal/15 px-2 py-1 text-[11px] font-medium text-octa-teal"
+                          >
+                            Run Now
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`Delete schedule ${task.title}`}
+                            onClick={() => void onDeleteScheduledTask(task.id)}
+                            className="rounded border border-octa-border bg-octa-surface p-1 text-octa-muted hover:text-octa-danger"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                      {task.lastSummary && (
+                        <div className="rounded border border-octa-border bg-octa-surface px-2.5 py-1.5 text-[11px] text-octa-muted">
+                          {task.lastSummary}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
           </div>
         )}
       </div>

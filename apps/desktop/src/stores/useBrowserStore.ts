@@ -6,11 +6,20 @@ import type {
   AppSettings,
   AssistantAnalyzeInput,
   AssistantAnalyzeResponse,
+  AutomationHistoryEntry,
+  AutopilotTaskState,
   BookmarkItem,
+  BrowserActionRecord,
+  BrowserActionRequest,
+  BrowserActionResult,
   BrowserState,
   ClearDataOptions,
+  DownloadEntry,
   HistoryEntry,
+  IntelligenceCommandResult,
+  LiveConversation,
   OllamaModelsResult,
+  OllamaStatus,
   PendingPermissionPrompt,
   PermissionKey,
   PrivacyRuntimeSnapshot,
@@ -19,10 +28,18 @@ import type {
   ResearchExportPayload,
   ResearchSession,
   RuntimeVersions,
+  ScheduledResearchTask,
+  ScheduledTaskType,
   SearchHistoryEntry,
-  SystemMetrics
+  SystemMetrics,
+  VoiceConfiguration,
+  VoicePipelineStatus,
+  VoiceTranscribeResult
 } from '@octa/shared-types';
 import { DEFAULT_SETTINGS, INTERNAL_URLS } from '@octa/shared-config';
+import { playBase64Wav, stopActiveAudio } from '../utils/audioRecorder';
+
+let autopilotSeq = 0;
 
 interface BrowserStoreState {
   initialized: boolean;
@@ -45,6 +62,21 @@ interface BrowserStoreState {
   activeResearchSessionId: string | null;
   researchLoading: boolean;
   researchExportPreview: ResearchExportPayload | null;
+  liveConversations: LiveConversation[];
+  activeConversationId: string | null;
+  liveLoading: boolean;
+  ollamaStatus: OllamaStatus;
+  voiceConfig: VoiceConfiguration;
+  voiceStatus: VoicePipelineStatus;
+  voiceSpeaking: boolean;
+  voiceNote: string | null;
+  downloads: DownloadEntry[];
+  browserActionHistory: BrowserActionRecord[];
+  lastActionResult: BrowserActionResult | null;
+  autopilotState: AutopilotTaskState;
+  automationHistory: AutomationHistoryEntry[];
+  lastIntelligenceResult: IntelligenceCommandResult | null;
+  scheduledTasks: ScheduledResearchTask[];
   versions: RuntimeVersions | null;
   metrics: SystemMetrics | null;
   init: () => Promise<() => void>;
@@ -98,6 +130,44 @@ interface BrowserStoreState {
   saveResearchExportFile: (sessionId: string, format: 'markdown' | 'json') => Promise<void>;
   hibernateInactiveTabs: (force?: boolean) => Promise<number>;
   refreshMetrics: () => Promise<void>;
+  selectLiveConversation: (conversationId: string) => void;
+  createLiveConversation: (title?: string) => Promise<LiveConversation | null>;
+  sendLiveMessage: (message: string) => Promise<void>;
+  stopLiveResponse: () => Promise<void>;
+  clearLiveConversation: (conversationId: string) => Promise<void>;
+  deleteLiveConversation: (conversationId: string) => Promise<void>;
+  refreshOllamaStatus: () => Promise<void>;
+  saveVoiceConfig: (patch: Partial<VoiceConfiguration>) => Promise<void>;
+  refreshVoiceStatus: () => Promise<void>;
+  transcribeAndSendVoice: (audioBase64: string) => Promise<VoiceTranscribeResult | null>;
+  speakText: (text: string) => Promise<void>;
+  stopVoiceOutput: () => void;
+  setVoiceNote: (note: string | null) => void;
+  executeBrowserAction: (req: BrowserActionRequest) => Promise<BrowserActionResult | null>;
+  refreshBrowserActionHistory: () => Promise<void>;
+  clearBrowserActionHistory: () => Promise<void>;
+  refreshDownloads: () => Promise<void>;
+  clearDownloads: () => Promise<void>;
+  setAutopilotEnabled: (enabled: boolean) => Promise<void>;
+  startAutopilotTask: (instruction: string) => Promise<void>;
+  approveAutopilotStep: (approved: boolean) => Promise<void>;
+  emergencyStopAutopilot: () => Promise<void>;
+  refreshAutomationHistory: () => Promise<void>;
+  clearAutomationHistory: () => Promise<void>;
+  runIntelligenceCommand: (
+    command: string,
+    providerPreference?: ProviderPreference,
+    cloudAuthorized?: boolean
+  ) => Promise<IntelligenceCommandResult | null>;
+  createScheduledTask: (input: {
+    title: string;
+    taskType: ScheduledTaskType;
+    target: string;
+    intervalMinutes: number;
+  }) => Promise<void>;
+  toggleScheduledTask: (taskId: string, enabled: boolean) => Promise<void>;
+  runScheduledTaskNow: (taskId: string) => Promise<void>;
+  deleteScheduledTask: (taskId: string) => Promise<void>;
 }
 
 const FALLBACK_BROWSER_STATE: BrowserState = {
@@ -121,7 +191,7 @@ const FALLBACK_BROWSER_STATE: BrowserState = {
 
 const FALLBACK_PRIVACY: PrivacyRuntimeSnapshot = {
   aiMode: 'local',
-  aiProviderName: 'Ollama (llama3.2:3b)',
+  aiProviderName: 'Ollama (qwen2.5:1.5b)',
   processingLocation: 'local',
   searchProvider: 'duckduckgo',
   trackerGuardEnabled: true,
@@ -182,6 +252,51 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
   activeResearchSessionId: null,
   researchLoading: false,
   researchExportPreview: null,
+  liveConversations: [],
+  activeConversationId: null,
+  liveLoading: false,
+  ollamaStatus: {
+    ollamaReachable: false,
+    endpoint: DEFAULT_SETTINGS.ollamaEndpoint,
+    configuredModel: DEFAULT_SETTINGS.preferredLocalModel,
+    modelAvailable: false,
+    availableModels: []
+  },
+  voiceConfig: {
+    micEnabled: false,
+    ttsEnabled: false,
+    ttsVoice: 'en_US-lessac-medium',
+    silenceMs: 1200,
+    updatedAt: ''
+  },
+  voiceStatus: {
+    sttAvailable: false,
+    ttsAvailable: false,
+    sttEngine: 'whisper.cpp (not probed)',
+    ttsEngine: 'piper-tts (not probed)',
+    vadMode: 'energy-rms',
+    warnings: []
+  },
+  voiceSpeaking: false,
+  voiceNote: null,
+  downloads: [],
+  browserActionHistory: [],
+  lastActionResult: null,
+  autopilotState: {
+    enabled: false,
+    taskId: null,
+    instruction: '',
+    plannerUsed: '',
+    status: 'idle',
+    currentStepIndex: -1,
+    steps: [],
+    rejectedSteps: [],
+    warnings: [],
+    error: null
+  },
+  automationHistory: [],
+  lastIntelligenceResult: null,
+  scheduledTasks: [],
   versions: null,
   metrics: null,
 
@@ -208,12 +323,37 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
       }));
     });
 
+    const unsubscribeDownloads = api.downloads.onUpdated((downloads) => {
+      set({ downloads });
+    });
+
+    const unsubscribeAutopilot = api.autopilot.onStateChanged((autopilotState) => {
+      autopilotSeq += 1;
+      set({ autopilotState });
+      void api.autopilot.listHistory(60).then((automationHistory) => {
+        set({ automationHistory });
+      });
+    });
+
+    const unsubscribeScheduler = api.scheduler.onUpdated((scheduledTasks) => {
+      set({ scheduledTasks });
+    });
+
     const [
       browser,
       settings,
       bookmarks,
       searchHistory,
       researchSessions,
+      liveConversations,
+      ollamaStatus,
+      voiceConfig,
+      voiceStatus,
+      downloads,
+      browserActionHistory,
+      autopilotState,
+      automationHistory,
+      scheduledTasks,
       privacy,
       versions,
       metrics,
@@ -224,6 +364,15 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
       api.bookmarks.list(),
       api.search.listHistory(20),
       api.research.listSessions(),
+      api.live.listConversations(),
+      api.live.getOllamaStatus(),
+      api.live.getVoiceConfig(),
+      api.voice.getStatus(),
+      api.downloads.list(),
+      api.actions.listHistory(60),
+      api.autopilot.getState(),
+      api.autopilot.listHistory(60),
+      api.scheduler.listTasks(),
       api.privacy.getSnapshot(),
       api.system.getVersions(),
       api.system.getMetrics(),
@@ -239,6 +388,16 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
       searchHistory,
       researchSessions,
       activeResearchSessionId: researchSessions[0]?.id ?? null,
+      liveConversations,
+      activeConversationId: liveConversations[0]?.id ?? null,
+      ollamaStatus,
+      voiceConfig,
+      voiceStatus,
+      downloads,
+      browserActionHistory,
+      autopilotState,
+      automationHistory,
+      scheduledTasks,
       privacy,
       versions,
       metrics,
@@ -256,6 +415,9 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
     return () => {
       unsubscribeState();
       unsubscribePrompt();
+      unsubscribeDownloads();
+      unsubscribeAutopilot();
+      unsubscribeScheduler();
       window.clearInterval(intervalId);
     };
   },
@@ -597,5 +759,325 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
     if (!api) return;
     const metrics = await api.system.getMetrics();
     set({ metrics });
+  },
+
+  selectLiveConversation: (conversationId) => {
+    set({ activeConversationId: conversationId });
+  },
+
+  createLiveConversation: async (title) => {
+    const api = window.octaAPI;
+    if (!api) return null;
+    const created = await api.live.createConversation(title);
+    set((state) => ({
+      liveConversations: [created, ...state.liveConversations],
+      activeConversationId: created.id
+    }));
+    return created;
+  },
+
+  sendLiveMessage: async (message) => {
+    const api = window.octaAPI;
+    if (!api || !message.trim()) return;
+
+    let convId = get().activeConversationId;
+    if (!convId) {
+      const created = await api.live.createConversation('New Conversation');
+      set((state) => ({
+        liveConversations: [created, ...state.liveConversations],
+        activeConversationId: created.id
+      }));
+      convId = created.id;
+    }
+
+    set({ liveLoading: true });
+    try {
+      const result = await api.live.sendMessage({
+        conversationId: convId,
+        message: message.trim(),
+        selectedTabIds: get().selectedAssistantTabIds
+      });
+      const privacy = await api.privacy.getSnapshot();
+      set((state) => ({
+        liveConversations: state.liveConversations.map((c) =>
+          c.id === result.conversation.id ? result.conversation : c
+        ),
+        privacy
+      }));
+      const lastAssistant = [...result.conversation.messages]
+        .reverse()
+        .find((m) => m.role === 'assistant');
+      if (lastAssistant && get().voiceConfig.ttsEnabled) {
+        void get().speakText(lastAssistant.content);
+      }
+    } finally {
+      set({ liveLoading: false });
+    }
+  },
+
+  stopLiveResponse: async () => {
+    const api = window.octaAPI;
+    const convId = get().activeConversationId;
+    if (!api || !convId) return;
+    await api.live.stopResponse(convId);
+    set({ liveLoading: false });
+  },
+
+  clearLiveConversation: async (conversationId) => {
+    const api = window.octaAPI;
+    if (!api) return;
+    const cleared = await api.live.clearConversation(conversationId);
+    if (!cleared) return;
+    set((state) => ({
+      liveConversations: state.liveConversations.map((c) =>
+        c.id === cleared.id ? cleared : c
+      )
+    }));
+  },
+
+  deleteLiveConversation: async (conversationId) => {
+    const api = window.octaAPI;
+    if (!api) return;
+    const liveConversations = await api.live.deleteConversation(conversationId);
+    set((state) => ({
+      liveConversations,
+      activeConversationId:
+        state.activeConversationId === conversationId
+          ? (liveConversations[0]?.id ?? null)
+          : state.activeConversationId
+    }));
+  },
+
+  refreshOllamaStatus: async () => {
+    const api = window.octaAPI;
+    if (!api) return;
+    const ollamaStatus = await api.live.getOllamaStatus();
+    set({ ollamaStatus });
+  },
+
+  saveVoiceConfig: async (patch) => {
+    const api = window.octaAPI;
+    if (!api) return;
+    const voiceConfig = await api.live.saveVoiceConfig(patch);
+    set({ voiceConfig });
+    const voiceStatus = await api.voice.getStatus();
+    set({ voiceStatus });
+  },
+
+  refreshVoiceStatus: async () => {
+    const api = window.octaAPI;
+    if (!api) return;
+    const voiceStatus = await api.voice.getStatus();
+    set({ voiceStatus });
+  },
+
+  transcribeAndSendVoice: async (audioBase64) => {
+    const api = window.octaAPI;
+    if (!api) return null;
+    const result = await api.voice.transcribeAudio(audioBase64);
+    if (!result.available || !result.vadDetectedSpeech || !result.transcript.trim()) {
+      set({
+        voiceNote:
+          result.fallbackReason ?? 'No speech transcript captured by local whisper.cpp.'
+      });
+      return result;
+    }
+    set({ voiceNote: null });
+    await get().sendLiveMessage(result.transcript.trim());
+    return result;
+  },
+
+  speakText: async (text) => {
+    const api = window.octaAPI;
+    if (!api || !get().voiceConfig.ttsEnabled) return;
+    const res = await api.voice.synthesizeSpeech(text);
+    if (!res.available || !res.audioBase64) {
+      set({
+        voiceSpeaking: false,
+        voiceNote: res.fallbackReason ?? 'Piper TTS is not installed locally.'
+      });
+      return;
+    }
+    set({ voiceSpeaking: true, voiceNote: null });
+    try {
+      await playBase64Wav(res.audioBase64, res.mimeType, () => {
+        set({ voiceSpeaking: false });
+      });
+    } catch {
+      set({ voiceSpeaking: false });
+    }
+  },
+
+  stopVoiceOutput: () => {
+    stopActiveAudio();
+    set({ voiceSpeaking: false });
+  },
+
+  setVoiceNote: (note) => {
+    set({ voiceNote: note });
+  },
+
+  executeBrowserAction: async (req) => {
+    const api = window.octaAPI;
+    if (!api) return null;
+    const lastActionResult = await api.actions.execute(req);
+    const browserActionHistory = await api.actions.listHistory(60);
+    set({ lastActionResult, browserActionHistory });
+    return lastActionResult;
+  },
+
+  refreshBrowserActionHistory: async () => {
+    const api = window.octaAPI;
+    if (!api) return;
+    const browserActionHistory = await api.actions.listHistory(60);
+    set({ browserActionHistory });
+  },
+
+  clearBrowserActionHistory: async () => {
+    const api = window.octaAPI;
+    if (!api) return;
+    const browserActionHistory = await api.actions.clearHistory();
+    set({ browserActionHistory });
+  },
+
+  refreshDownloads: async () => {
+    const api = window.octaAPI;
+    if (!api) return;
+    const downloads = await api.downloads.list();
+    set({ downloads });
+  },
+
+  clearDownloads: async () => {
+    const api = window.octaAPI;
+    if (!api) return;
+    const downloads = await api.downloads.clear();
+    set({ downloads });
+  },
+
+  setAutopilotEnabled: async (enabled) => {
+    const api = window.octaAPI;
+    if (!api) return;
+    const seqBefore = autopilotSeq;
+    const autopilotState = await api.autopilot.setEnabled(enabled);
+    if (autopilotSeq === seqBefore) {
+      set({ autopilotState });
+    }
+  },
+
+  startAutopilotTask: async (instruction) => {
+    const api = window.octaAPI;
+    if (!api) return;
+    const seqBefore = autopilotSeq;
+    const autopilotState = await api.autopilot.startTask(instruction);
+    if (autopilotSeq === seqBefore) {
+      set({ autopilotState });
+    }
+  },
+
+  approveAutopilotStep: async (approved) => {
+    const api = window.octaAPI;
+    if (!api) return;
+    const seqBefore = autopilotSeq;
+    const autopilotState = await api.autopilot.approveStep(approved);
+    if (autopilotSeq === seqBefore) {
+      set({ autopilotState });
+    }
+  },
+
+  emergencyStopAutopilot: async () => {
+    const api = window.octaAPI;
+    if (!api) return;
+    const autopilotState = await api.autopilot.emergencyStop();
+    const automationHistory = await api.autopilot.listHistory(60);
+    set({ autopilotState, automationHistory });
+  },
+
+  refreshAutomationHistory: async () => {
+    const api = window.octaAPI;
+    if (!api) return;
+    const automationHistory = await api.autopilot.listHistory(60);
+    set({ automationHistory });
+  },
+
+  clearAutomationHistory: async () => {
+    const api = window.octaAPI;
+    if (!api) return;
+    const automationHistory = await api.autopilot.clearHistory();
+    set({ automationHistory, browserActionHistory: [] });
+  },
+
+  runIntelligenceCommand: async (command, providerPreference = 'auto', cloudAuthorized = false) => {
+    const api = window.octaAPI;
+    if (!api) return null;
+    set({ liveLoading: true });
+    try {
+      const res = await api.intelligence.runCommand({
+        command,
+        selectedTabIds: get().selectedAssistantTabIds,
+        conversationId: get().activeConversationId,
+        activeSessionId: get().activeResearchSessionId,
+        providerPreference,
+        cloudAuthorized
+      });
+      if (!res) {
+        set({ liveLoading: false });
+        return null;
+      }
+
+      const conv = res.conversation;
+      const sessions = res.createdSessionId
+        ? await api.research.listSessions()
+        : get().researchSessions;
+
+      set((state) => {
+        const exists = conv ? state.liveConversations.some((c) => c.id === conv.id) : false;
+        const liveConversations = conv
+          ? exists
+            ? state.liveConversations.map((c) => (c.id === conv.id ? conv : c))
+            : [conv, ...state.liveConversations]
+          : state.liveConversations;
+        return {
+          liveLoading: false,
+          lastIntelligenceResult: res,
+          liveConversations,
+          activeConversationId: conv ? conv.id : state.activeConversationId,
+          researchSessions: sessions,
+          activeResearchSessionId: res.createdSessionId ?? state.activeResearchSessionId
+        };
+      });
+      return res;
+    } catch {
+      set({ liveLoading: false });
+      return null;
+    }
+  },
+
+  createScheduledTask: async (input) => {
+    const api = window.octaAPI;
+    if (!api) return;
+    const scheduledTasks = await api.scheduler.createTask(input);
+    set({ scheduledTasks });
+  },
+
+  toggleScheduledTask: async (taskId, enabled) => {
+    const api = window.octaAPI;
+    if (!api) return;
+    const scheduledTasks = await api.scheduler.toggleTask(taskId, enabled);
+    set({ scheduledTasks });
+  },
+
+  runScheduledTaskNow: async (taskId) => {
+    const api = window.octaAPI;
+    if (!api) return;
+    const scheduledTasks = await api.scheduler.runNow(taskId);
+    const researchSessions = await api.research.listSessions();
+    set({ scheduledTasks, researchSessions });
+  },
+
+  deleteScheduledTask: async (taskId) => {
+    const api = window.octaAPI;
+    if (!api) return;
+    const scheduledTasks = await api.scheduler.deleteTask(taskId);
+    set({ scheduledTasks });
   }
 }));

@@ -326,6 +326,18 @@ export class TabManager {
     this.tabs.length = 0;
   }
 
+  getActiveTabId(): string {
+    return this.activeTabId;
+  }
+
+  getWebContentsForTab(tabId: string): Electron.WebContents | null {
+    const tab = this.tabs.find((t) => t.info.id === tabId);
+    if (!tab || tab.info.isInternal || !tab.view || tab.view.webContents.isDestroyed()) {
+      return null;
+    }
+    return tab.view.webContents;
+  }
+
   getActiveTabUrl(): string | null {
     const active = this.getActiveTab();
     if (!active || active.info.isInternal) {

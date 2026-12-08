@@ -49,7 +49,7 @@ class ResearchAnalyzeRequest(BaseModel):
     ai_mode: AIModeLiteral = Field(default="local")
     provider_preference: ProviderPreference = Field(default="auto")
     ollama_endpoint: str = Field(default="http://127.0.0.1:11434")
-    local_model: str = Field(default="llama3.2:3b")
+    local_model: str = Field(default="qwen2.5:1.5b")
     cloud_endpoint: str = Field(default="https://api.openai.com/v1")
     cloud_model: str = Field(default="gpt-4o-mini")
     cloud_api_key: str | None = None

@@ -6,6 +6,7 @@ import {
   BookOpen,
   Bot,
   Cpu,
+  Download,
   Home,
   Lock,
   RotateCw,
@@ -219,6 +220,16 @@ export const AddressBar: React.FC<AddressBarProps> = ({
           <span className="hidden font-mono text-[11px] md:inline">
             {aiCore.reachable ? 'Core Ready' : 'Core Offline'}
           </span>
+        </button>
+
+        <button
+          type="button"
+          aria-label="Downloads"
+          title="Downloads"
+          onClick={() => onNavigate(INTERNAL_URLS.DOWNLOADS)}
+          className="flex h-8 w-8 items-center justify-center rounded-md text-octa-muted transition-colors hover:bg-octa-elevated hover:text-octa-text"
+        >
+          <Download className="h-4 w-4" />
         </button>
 
         <button

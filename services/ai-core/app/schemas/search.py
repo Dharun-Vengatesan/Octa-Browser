@@ -14,7 +14,7 @@ class AISearchRequest(BaseModel):
     search_provider: str = Field(default="duckduckgo")
     ai_mode: AIModeLiteral = Field(default="local")
     ollama_endpoint: str = Field(default="http://127.0.0.1:11434")
-    model: str = Field(default="llama3.2:3b")
+    model: str = Field(default="qwen2.5:1.5b")
     max_sources: int = Field(default=5, ge=1, le=8)
     cloud_authorized: bool = Field(default=False)
     use_demo_fallback: bool = Field(default=True)

@@ -46,6 +46,49 @@ export const IPC_CHANNELS = {
   RESEARCH_EXPORT: 'octa:research:export',
   RESEARCH_SAVE_EXPORT_FILE: 'octa:research:save-export-file',
 
+  // OCTA Live continuous chat & model/voice configuration
+  LIVE_LIST_CONVERSATIONS: 'octa:live:list-conversations',
+  LIVE_CREATE_CONVERSATION: 'octa:live:create-conversation',
+  LIVE_SEND_MESSAGE: 'octa:live:send-message',
+  LIVE_STOP_RESPONSE: 'octa:live:stop-response',
+  LIVE_CLEAR_CONVERSATION: 'octa:live:clear-conversation',
+  LIVE_DELETE_CONVERSATION: 'octa:live:delete-conversation',
+  LIVE_OLLAMA_STATUS: 'octa:live:ollama-status',
+  LIVE_GET_VOICE_CONFIG: 'octa:live:get-voice-config',
+  LIVE_SAVE_VOICE_CONFIG: 'octa:live:save-voice-config',
+
+  // BrowserActionService & Downloads (Phase 3 & 4)
+  ACTION_EXECUTE: 'octa:actions:execute',
+  ACTION_LIST_HISTORY: 'octa:actions:list-history',
+  ACTION_CLEAR_HISTORY: 'octa:actions:clear-history',
+  DOWNLOADS_LIST: 'octa:downloads:list',
+  DOWNLOADS_CLEAR: 'octa:downloads:clear',
+  DOWNLOADS_UPDATED: 'octa:downloads:updated',
+
+  // OCTA Autopilot (Phase 5)
+  AUTOPILOT_GET_STATE: 'octa:autopilot:get-state',
+  AUTOPILOT_SET_ENABLED: 'octa:autopilot:set-enabled',
+  AUTOPILOT_START_TASK: 'octa:autopilot:start-task',
+  AUTOPILOT_APPROVE_STEP: 'octa:autopilot:approve-step',
+  AUTOPILOT_STOP: 'octa:autopilot:stop',
+  AUTOPILOT_LIST_HISTORY: 'octa:autopilot:list-history',
+  AUTOPILOT_CLEAR_HISTORY: 'octa:autopilot:clear-history',
+  AUTOPILOT_STATE_CHANGED: 'octa:autopilot:state-changed',
+
+  // OCTA Intelligence & Scheduled Research (Phase 6)
+  INTELLIGENCE_RUN_COMMAND: 'octa:intelligence:run-command',
+  SCHEDULER_LIST: 'octa:scheduler:list',
+  SCHEDULER_CREATE: 'octa:scheduler:create',
+  SCHEDULER_TOGGLE: 'octa:scheduler:toggle',
+  SCHEDULER_RUN_NOW: 'octa:scheduler:run-now',
+  SCHEDULER_DELETE: 'octa:scheduler:delete',
+  SCHEDULER_UPDATED: 'octa:scheduler:updated',
+
+  // Local Voice Pipeline (Phase 7)
+  VOICE_GET_STATUS: 'octa:voice:get-status',
+  VOICE_TRANSCRIBE: 'octa:voice:transcribe',
+  VOICE_SYNTHESIZE: 'octa:voice:synthesize',
+
   // AI Core health, AI search, AI assistant & system versions
   AI_CORE_HEALTH: 'octa:ai-core:health',
   AI_SEARCH_RUN: 'octa:ai-search:run',

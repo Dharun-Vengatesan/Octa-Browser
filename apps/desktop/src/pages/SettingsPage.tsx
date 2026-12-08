@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { CheckCircle2, Cookie, Cpu, RefreshCw, Shield, Trash2 } from 'lucide-react';
+import { CheckCircle2, Cookie, Cpu, Mic, RefreshCw, Shield, Trash2 } from 'lucide-react';
 import type {
   AICoreHealth,
   AIMode,
@@ -10,7 +10,9 @@ import type {
   PermissionPolicy,
   SearchProviderId,
   SitePermissionOverride,
-  ThemeMode
+  ThemeMode,
+  VoiceConfiguration,
+  VoicePipelineStatus
 } from '@octa/shared-types';
 import { SEARCH_PROVIDERS } from '@octa/shared-config';
 
@@ -18,24 +20,32 @@ interface SettingsPageProps {
   settings: AppSettings;
   aiCore: AICoreHealth;
   sitePermissions: SitePermissionOverride[];
+  voiceConfig: VoiceConfiguration;
+  voiceStatus: VoicePipelineStatus;
   onUpdateSettings: (patch: Partial<AppSettings>) => Promise<void>;
   onSetCloudApiKey: (apiKey: string | null) => Promise<void>;
   onRefreshAICore: (checkOllama: boolean) => Promise<void>;
   onClearBrowsingData: (options?: Partial<ClearDataOptions>) => Promise<void>;
   onRemoveSitePermission: (origin: string, permission: PermissionKey) => Promise<void>;
   onHibernateInactive: () => Promise<number>;
+  onSaveVoiceConfig: (patch: Partial<VoiceConfiguration>) => Promise<void>;
+  onRefreshVoiceStatus: () => Promise<void>;
 }
 
 export const SettingsPage: React.FC<SettingsPageProps> = ({
   settings,
   aiCore,
   sitePermissions,
+  voiceConfig,
+  voiceStatus,
   onUpdateSettings,
   onSetCloudApiKey,
   onRefreshAICore,
   onClearBrowsingData,
   onRemoveSitePermission,
-  onHibernateInactive
+  onHibernateInactive,
+  onSaveVoiceConfig,
+  onRefreshVoiceStatus
 }) => {
   const [checkingOllama, setCheckingOllama] = useState(false);
   const [clearedBanner, setClearedBanner] = useState(false);
@@ -475,6 +485,78 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   ? `Reachable (${aiCore.ollamaModels.length} models installed)`
                   : 'Not detected (browser remains fully functional)'}
               </span>
+            </div>
+          </div>
+        </section>
+
+        {/* Free Local Voice Pipeline */}
+        <section className="rounded-xl border border-octa-border bg-octa-surface p-5">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Mic className="h-4 w-4 text-octa-teal" />
+              <h2 className="text-sm font-semibold text-octa-text">
+                Local Voice Pipeline (whisper.cpp · Piper TTS · VAD)
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => void onRefreshVoiceStatus()}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-octa-border bg-octa-bg px-3 py-1.5 text-xs font-medium text-octa-text hover:border-octa-teal/60"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              <span>Probe Local Voice</span>
+            </button>
+          </div>
+
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            <div>
+              <label className="block text-xs font-medium text-octa-muted" htmlFor="piper-voice-id">
+                Piper Voice Model
+              </label>
+              <input
+                id="piper-voice-id"
+                type="text"
+                value={voiceConfig.ttsVoice}
+                onChange={(e) => void onSaveVoiceConfig({ ttsVoice: e.target.value })}
+                className="mt-1.5 w-full rounded-lg border border-octa-border bg-octa-bg px-3 py-2 font-mono text-xs text-octa-text"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-octa-muted" htmlFor="vad-silence-ms">
+                VAD Silence Timeout (ms)
+              </label>
+              <input
+                id="vad-silence-ms"
+                type="number"
+                min={300}
+                max={5000}
+                step={100}
+                value={voiceConfig.silenceMs}
+                onChange={(e) =>
+                  void onSaveVoiceConfig({ silenceMs: Math.max(300, Number(e.target.value) || 1200) })
+                }
+                className="mt-1.5 w-full rounded-lg border border-octa-border bg-octa-bg px-3 py-2 font-mono text-xs text-octa-text"
+              />
+            </div>
+          </div>
+
+          <div className="mt-4 rounded-lg border border-octa-border bg-octa-bg p-3 text-xs space-y-1.5">
+            <div className="flex justify-between">
+              <span className="text-octa-muted">Speech-to-Text (whisper.cpp):</span>
+              <span className={`font-mono ${voiceStatus.sttAvailable ? 'text-octa-teal' : 'text-octa-warning'}`}>
+                {voiceStatus.sttAvailable ? 'READY' : voiceStatus.sttEngine}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-octa-muted">Text-to-Speech (Piper TTS):</span>
+              <span className={`font-mono ${voiceStatus.ttsAvailable ? 'text-octa-teal' : 'text-octa-warning'}`}>
+                {voiceStatus.ttsAvailable ? 'READY' : voiceStatus.ttsEngine}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-octa-muted">Voice Activity Detection:</span>
+              <span className="font-mono text-octa-text">{voiceStatus.vadMode}</span>
             </div>
           </div>
         </section>

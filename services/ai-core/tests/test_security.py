@@ -41,3 +41,8 @@ def test_all_protected_v1_endpoints_reject_missing_token(monkeypatch) -> None:
     assert client.post("/api/v1/search", json={"query": "test"}).status_code == 401
     assert client.post("/api/v1/assistant", json={"prompt": "test"}).status_code == 401
     assert client.post("/api/v1/research/analyze", json={"prompt": "test"}).status_code == 401
+    assert client.post("/api/v1/autopilot/plan", json={"instruction": "test"}).status_code == 401
+    assert client.post("/api/v1/intelligence/route", json={"command": "test"}).status_code == 401
+    assert client.get("/api/v1/voice/status").status_code == 401
+    assert client.post("/api/v1/voice/transcribe", json={"audio_base64": "AAAA"}).status_code == 401
+    assert client.post("/api/v1/voice/synthesize", json={"text": "hi"}).status_code == 401

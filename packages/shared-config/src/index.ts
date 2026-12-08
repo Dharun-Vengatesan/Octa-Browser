@@ -10,7 +10,8 @@ export const INTERNAL_URLS = {
   SETTINGS: 'octa://settings',
   ABOUT: 'octa://about',
   PRIVACY: 'octa://privacy',
-  BOOKMARKS: 'octa://bookmarks'
+  BOOKMARKS: 'octa://bookmarks',
+  DOWNLOADS: 'octa://downloads'
 } as const;
 
 export const SEARCH_PROVIDERS: Record<
@@ -53,7 +54,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   searchProvider: 'duckduckgo',
   aiMode: 'local',
   ollamaEndpoint: 'http://127.0.0.1:11434',
-  preferredLocalModel: 'llama3.2:3b',
+  preferredLocalModel: 'qwen2.5:1.5b',
+  maxContextChars: 6000,
   cloudEndpoint: 'https://api.openai.com/v1',
   cloudModel: 'gpt-4o-mini',
   hasCloudApiKey: false,

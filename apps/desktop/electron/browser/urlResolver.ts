@@ -98,6 +98,8 @@ export function getInternalPageTitle(url: string): string {
       return 'Privacy Inspector';
     case INTERNAL_URLS.BOOKMARKS:
       return 'Bookmarks';
+    case INTERNAL_URLS.DOWNLOADS:
+      return 'Downloads';
     case INTERNAL_URLS.HOME:
     default:
       return 'OCTA Home';

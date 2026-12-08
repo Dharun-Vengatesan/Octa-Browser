@@ -1,19 +1,29 @@
 import fs from 'node:fs';
+import path from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain, safeStorage, type IpcMainInvokeEvent } from 'electron';
 import type {
   AISearchRequestInput,
   AppSettings,
   AssistantAnalyzeInput,
+  BrowserActionRequest,
   ClearDataOptions,
+  IntelligenceCommandInput,
+  LiveChatSendInput,
   PermissionKey,
   ProviderPreference,
   ResearchAction,
-  ViewportBounds
+  ResearchSourceRecord,
+  ScheduledTaskType,
+  ViewportBounds,
+  VoiceConfiguration
 } from '@octa/shared-types';
 import { OCTA_VERSION } from '@octa/shared-config';
 import type { AICoreManager } from '../ai/AICoreManager';
+import type { AutopilotRunner } from '../browser/AutopilotRunner';
+import type { BrowserActionService } from '../browser/BrowserActionService';
 import type { TabManager } from '../browser/TabManager';
 import type { PrivacyGuard } from '../privacy/PrivacyGuard';
+import type { ScheduledTaskManager } from '../research/ScheduledTaskManager';
 import type { LocalDatabase } from '../storage/LocalDatabase';
 import { IPC_CHANNELS } from './channels';
 
@@ -32,11 +42,14 @@ function isTrustedShellSender(event: IpcMainInvokeEvent, mainWindow: BrowserWind
 export function registerIpcHandlers(deps: {
   mainWindow: BrowserWindow;
   tabManager: TabManager;
+  browserActions: BrowserActionService;
+  autopilot: AutopilotRunner;
+  scheduler: ScheduledTaskManager;
   db: LocalDatabase;
   privacyGuard: PrivacyGuard;
   aiCore: AICoreManager;
 }): void {
-  const { mainWindow, tabManager, db, privacyGuard, aiCore } = deps;
+  const { mainWindow, tabManager, browserActions, autopilot, scheduler, db, privacyGuard, aiCore } = deps;
 
   const handle = <TArgs extends unknown[], TResult>(
     channel: string,
@@ -211,6 +224,323 @@ export function registerIpcHandlers(deps: {
   handle(IPC_CHANNELS.AI_OLLAMA_MODELS, () => {
     const settings = db.getSettings();
     return aiCore.listOllamaModels(settings.ollamaEndpoint);
+  });
+
+  handle(IPC_CHANNELS.LIVE_LIST_CONVERSATIONS, () => db.listConversations());
+  handle(IPC_CHANNELS.LIVE_CREATE_CONVERSATION, (title?: string) =>
+    db.createConversation(typeof title === 'string' ? title : 'New Conversation')
+  );
+  handle(IPC_CHANNELS.LIVE_SEND_MESSAGE, async (input: LiveChatSendInput) => {
+    const settings = db.getSettings();
+    let conversation = db.getConversation(String(input.conversationId));
+    if (!conversation) {
+      conversation = db.createConversation('New Conversation');
+    }
+
+    const userText = String(input.message ?? '').trim();
+    if (!userText) {
+      return {
+        conversation,
+        ollamaReachable: false,
+        modelAvailable: false,
+        fallbackUsed: false
+      };
+    }
+
+    const priorHistory = conversation.messages;
+    db.appendConversationMessage({
+      conversationId: conversation.id,
+      role: 'user',
+      content: userText
+    });
+
+    const uniqueTabIds = Array.from(
+      new Set((input.selectedTabIds ?? []).map((id) => String(id)))
+    );
+    const extracted = await Promise.all(
+      uniqueTabIds.map((tabId) => tabManager.extractSelectedTabContent(tabId))
+    );
+    const selectedPages = extracted.filter((item): item is NonNullable<typeof item> => item !== null);
+
+    const res = await aiCore.sendLiveChat({
+      conversationId: conversation.id,
+      message: userText,
+      history: priorHistory,
+      selectedPages,
+      settings
+    });
+
+    if (res.pagesProcessed.length > 0 && res.inferenceLocation !== 'none') {
+      privacyGuard.recordAISharedPages(res.pagesProcessed);
+    }
+
+    const updated =
+      db.appendConversationMessage({
+        conversationId: conversation.id,
+        role: 'assistant',
+        content: res.reply,
+        modelUsed: res.modelUsed,
+        inferenceLocation: res.inferenceLocation,
+        pagesProcessed: res.pagesProcessed,
+        errorStatus: res.fallbackReason ?? null
+      }) ?? conversation;
+
+    return {
+      conversation: updated,
+      ollamaReachable: res.ollamaReachable,
+      modelAvailable: res.modelAvailable,
+      fallbackUsed: res.fallbackUsed,
+      fallbackReason: res.fallbackReason ?? null,
+      aborted: res.aborted ?? false
+    };
+  });
+  handle(IPC_CHANNELS.LIVE_STOP_RESPONSE, (conversationId: string) =>
+    aiCore.stopLiveChat(String(conversationId))
+  );
+  handle(IPC_CHANNELS.LIVE_CLEAR_CONVERSATION, (conversationId: string) =>
+    db.clearConversation(String(conversationId))
+  );
+  handle(IPC_CHANNELS.LIVE_DELETE_CONVERSATION, (conversationId: string) => {
+    db.deleteConversation(String(conversationId));
+    return db.listConversations();
+  });
+  handle(IPC_CHANNELS.LIVE_OLLAMA_STATUS, () => {
+    const settings = db.getSettings();
+    return aiCore.getOllamaStatus(settings.ollamaEndpoint, settings.preferredLocalModel);
+  });
+  handle(IPC_CHANNELS.LIVE_GET_VOICE_CONFIG, () => db.getVoiceConfiguration());
+  handle(IPC_CHANNELS.LIVE_SAVE_VOICE_CONFIG, (patch: Partial<VoiceConfiguration>) =>
+    db.saveVoiceConfiguration(patch ?? {})
+  );
+
+  handle(IPC_CHANNELS.ACTION_EXECUTE, (req: BrowserActionRequest) =>
+    browserActions.execute(req)
+  );
+  handle(IPC_CHANNELS.ACTION_LIST_HISTORY, (limit?: number) =>
+    db.listBrowserActions(typeof limit === 'number' ? limit : 60)
+  );
+  handle(IPC_CHANNELS.ACTION_CLEAR_HISTORY, () => {
+    db.clearBrowserActions();
+    return [];
+  });
+  handle(IPC_CHANNELS.DOWNLOADS_LIST, () => db.listDownloads());
+  handle(IPC_CHANNELS.DOWNLOADS_CLEAR, () => {
+    db.clearDownloads();
+    return [];
+  });
+
+  handle(IPC_CHANNELS.AUTOPILOT_GET_STATE, () => autopilot.getState());
+  handle(IPC_CHANNELS.AUTOPILOT_SET_ENABLED, (enabled: boolean) =>
+    autopilot.setEnabled(Boolean(enabled))
+  );
+  handle(IPC_CHANNELS.AUTOPILOT_START_TASK, (instruction: string) =>
+    autopilot.startTask(String(instruction ?? ''))
+  );
+  handle(IPC_CHANNELS.AUTOPILOT_APPROVE_STEP, (approved: boolean) =>
+    autopilot.approvePendingStep(Boolean(approved))
+  );
+  handle(IPC_CHANNELS.AUTOPILOT_STOP, () => autopilot.emergencyStop());
+  handle(IPC_CHANNELS.AUTOPILOT_LIST_HISTORY, (limit?: number) =>
+    db.listAutomationHistory(typeof limit === 'number' ? limit : 60)
+  );
+  handle(IPC_CHANNELS.AUTOPILOT_CLEAR_HISTORY, () => {
+    db.clearAutomationRecords();
+    return [];
+  });
+
+  handle(
+    IPC_CHANNELS.INTELLIGENCE_RUN_COMMAND,
+    async (input: IntelligenceCommandInput) => {
+      const commandText = String(input?.command ?? '').trim();
+      if (!commandText) {
+        return null;
+      }
+
+      const settings = db.getSettings();
+      const decryptFn = safeStorage.isEncryptionAvailable()
+        ? (buf: Buffer) => safeStorage.decryptString(buf)
+        : null;
+      const cloudApiKey = input?.cloudAuthorized ? db.getCloudApiKey(decryptFn) : null;
+
+      let conversation =
+        (input.conversationId ? db.getConversation(String(input.conversationId)) : null) ??
+        db.listConversations()[0] ??
+        db.createConversation('OCTA Intelligence');
+
+      conversation =
+        db.appendConversationMessage({
+          conversationId: conversation.id,
+          role: 'user',
+          content: commandText
+        }) ?? conversation;
+
+      const uniqueTabIds = Array.from(
+        new Set((input.selectedTabIds ?? []).map((id) => String(id)))
+      );
+      const extracted = await Promise.all(
+        uniqueTabIds.map((tabId) => tabManager.extractSelectedTabContent(tabId))
+      );
+      let selectedSources: ResearchSourceRecord[] = extracted
+        .filter((item): item is NonNullable<typeof item> => item !== null)
+        .map((item) => ({
+          id: item.tabId,
+          tabId: item.tabId,
+          title: item.title,
+          url: item.url,
+          excerpt: item.text.slice(0, 260),
+          text: item.text,
+          excluded: false,
+          addedAt: new Date().toISOString()
+        }));
+
+      const activeSession = input.activeSessionId
+        ? db.getResearchSession(String(input.activeSessionId))
+        : null;
+      if (selectedSources.length === 0 && activeSession) {
+        selectedSources = activeSession.sources;
+      }
+
+      const intelResult = await aiCore.runIntelligenceCommand({
+        command: commandText,
+        selectedSources,
+        providerPreference: input.providerPreference ?? 'auto',
+        cloudAuthorized: Boolean(input.cloudAuthorized),
+        cloudApiKey,
+        settings
+      });
+
+      if (intelResult.sourcesProcessed.length > 0 && intelResult.inferenceLocation !== 'none') {
+        privacyGuard.recordAISharedPages(intelResult.sourcesProcessed);
+      }
+
+      if (intelResult.intent === 'research_topic' && intelResult.citations.length > 0) {
+        const created = db.createResearchSession(commandText.slice(0, 80));
+        for (const cite of intelResult.citations) {
+          db.addResearchSource(created.id, {
+            tabId: null,
+            title: cite.title,
+            url: cite.url,
+            text: cite.excerpt
+          });
+        }
+        intelResult.createdSessionId = created.id;
+      }
+
+      if (intelResult.intent === 'save_research' && !intelResult.requiresTabSelection) {
+        let sessionToSave = activeSession;
+        if (!sessionToSave) {
+          sessionToSave = db.createResearchSession(`Saved Research (${new Date().toLocaleTimeString()})`);
+          for (const src of selectedSources.filter((s) => !s.excluded)) {
+            db.addResearchSource(sessionToSave.id, {
+              tabId: src.tabId,
+              title: src.title,
+              url: src.url,
+              text: src.text
+            });
+          }
+        }
+        db.recordResearchRun(sessionToSave.id, {
+          action: 'summarize',
+          prompt: commandText,
+          answer: intelResult.answer,
+          claims: intelResult.claims,
+          comparisonMatrix: intelResult.comparisonMatrix,
+          citations: intelResult.citations,
+          providerUsed: intelResult.providerUsed,
+          inferenceLocation: intelResult.inferenceLocation,
+          sourcesProcessed: intelResult.sourcesProcessed,
+          fallbackUsed: intelResult.inferenceLocation === 'extractive-local',
+          requiresUserDecision: intelResult.requiresTabSelection,
+          warnings: intelResult.warnings,
+          latencyMs: intelResult.latencyMs
+        });
+        const exported = db.exportResearchSession(sessionToSave.id);
+        if (exported) {
+          const exportDir = path.join(app.getPath('userData'), 'research-exports');
+          fs.mkdirSync(exportDir, { recursive: true });
+          const filePath = path.join(exportDir, `${exported.suggestedFilename}-${Date.now()}.md`);
+          fs.writeFileSync(filePath, exported.markdown, 'utf8');
+          intelResult.savedFilePath = filePath;
+          intelResult.createdSessionId = sessionToSave.id;
+        }
+      }
+
+      const replyParts = [intelResult.answer];
+      if (intelResult.comparisonMatrix.length > 0) {
+        const rowsText = intelResult.comparisonMatrix
+          .map((row) => `- **${row.topic}**: ${row.agreement} | _Diff:_ ${row.differences}`)
+          .join('\n');
+        replyParts.push(`**Comparison Matrix:**\n${rowsText}`);
+      }
+      if (intelResult.citations.length > 0) {
+        const citesText = intelResult.citations
+          .map((c) => `- [${c.index}] ${c.title} (${c.url})`)
+          .join('\n');
+        replyParts.push(`**Sources (${intelResult.citations.length}):**\n${citesText}`);
+      }
+      if (intelResult.savedFilePath) {
+        replyParts.push(`**Saved Markdown Export:** \`${intelResult.savedFilePath}\``);
+      }
+      if (intelResult.warnings.length > 0) {
+        replyParts.push(`_${intelResult.warnings[0]}_`);
+      }
+
+      const chatInferenceLocation: 'local' | 'extractive-local' | 'none' =
+        intelResult.inferenceLocation === 'local'
+          ? 'local'
+          : intelResult.inferenceLocation === 'extractive-local'
+            ? 'extractive-local'
+            : 'none';
+
+      const updatedConv =
+        db.appendConversationMessage({
+          conversationId: conversation.id,
+          role: 'assistant',
+          content: replyParts.join('\n\n'),
+          modelUsed: intelResult.providerUsed,
+          inferenceLocation: chatInferenceLocation,
+          pagesProcessed: intelResult.sourcesProcessed,
+          errorStatus: intelResult.requiresTabSelection ? 'tab-selection-required' : null
+        }) ?? conversation;
+
+      intelResult.conversation = updatedConv;
+      return intelResult;
+    }
+  );
+
+  handle(IPC_CHANNELS.SCHEDULER_LIST, () => scheduler.listTasks());
+  handle(
+    IPC_CHANNELS.SCHEDULER_CREATE,
+    (input: {
+      title: string;
+      taskType: ScheduledTaskType;
+      target: string;
+      intervalMinutes: number;
+    }) =>
+      scheduler.createTask({
+        title: String(input?.title ?? 'Scheduled Research'),
+        taskType: input?.taskType === 'session_refresh' ? 'session_refresh' : 'topic_search',
+        target: String(input?.target ?? ''),
+        intervalMinutes: Number(input?.intervalMinutes ?? 60)
+      })
+  );
+  handle(IPC_CHANNELS.SCHEDULER_TOGGLE, (taskId: string, enabled: boolean) =>
+    scheduler.toggleTask(String(taskId), Boolean(enabled))
+  );
+  handle(IPC_CHANNELS.SCHEDULER_RUN_NOW, (taskId: string) => scheduler.runTaskNow(String(taskId)));
+  handle(IPC_CHANNELS.SCHEDULER_DELETE, (taskId: string) => scheduler.deleteTask(String(taskId)));
+
+  handle(IPC_CHANNELS.VOICE_GET_STATUS, () => {
+    const cfg = db.getVoiceConfiguration();
+    return aiCore.getVoicePipelineStatus(cfg.ttsVoice);
+  });
+  handle(IPC_CHANNELS.VOICE_TRANSCRIBE, (audioBase64: string) => {
+    const cfg = db.getVoiceConfiguration();
+    return aiCore.transcribeVoiceAudio(String(audioBase64 ?? ''), cfg.silenceMs);
+  });
+  handle(IPC_CHANNELS.VOICE_SYNTHESIZE, (text: string) => {
+    const cfg = db.getVoiceConfiguration();
+    return aiCore.synthesizeVoiceSpeech(String(text ?? ''), cfg.ttsVoice);
   });
 
   handle(IPC_CHANNELS.RESEARCH_LIST_SESSIONS, () => db.listResearchSessions());

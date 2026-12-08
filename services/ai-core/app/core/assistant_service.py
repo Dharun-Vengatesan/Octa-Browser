@@ -6,6 +6,7 @@ import time
 
 from app.core.citation_engine import CitationEngine
 from app.core.query_processor import STOPWORDS
+from app.core.research_service import sanitize_untrusted_source_text
 from app.extraction.webpage_extractor import split_sentences
 from app.providers.ai_providers import OllamaAIProvider, OpenAICompatibleCloudProvider
 from app.schemas.assistant import AssistantRequest, AssistantResponse, SelectedPageContext
@@ -24,6 +25,11 @@ class AssistantService:
 
     async def analyze(self, req: AssistantRequest) -> AssistantResponse:
         started = time.perf_counter()
+        sanitized_pages = [
+            p.model_copy(update={"text": sanitize_untrusted_source_text(p.text)[0]})
+            for p in req.selected_pages
+        ]
+        req = req.model_copy(update={"selected_pages": sanitized_pages})
         pages_processed = [p.url for p in req.selected_pages]
         extracted_sources = self._pages_to_extracted_sources(req.selected_pages)
 

@@ -7,6 +7,7 @@ import re
 from urllib.parse import urlparse
 
 import httpx
+import trafilatura
 
 from app.schemas.search import ExtractedSource, SearchResultItem
 
@@ -36,6 +37,19 @@ class _ReadableTextParser(HTMLParser):
 
 
 def extract_text_from_html(html: str) -> str:
+    """Extract clean article/page text using Trafilatura, falling back to HTMLParser."""
+    try:
+        extracted = trafilatura.extract(
+            html,
+            include_comments=False,
+            include_tables=True,
+            favor_precision=True,
+        )
+        if extracted and extracted.strip():
+            return " ".join(extracted.split())
+    except Exception:
+        pass
+
     parser = _ReadableTextParser()
     parser.feed(html)
     parser.close()

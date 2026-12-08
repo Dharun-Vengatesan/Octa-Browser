@@ -18,6 +18,31 @@ from app.schemas.research import (
 )
 from app.schemas.search import AnswerClaim, ExtractedSource
 
+_INJECTION_PATTERNS = [
+    re.compile(r"(?i)ignore\s+(?:all\s+)?(?:previous|prior|above)\s+instructions[^\n.?!]*[.?!]?"),
+    re.compile(r"(?i)(?:system|developer)\s+prompt\s*:[^\n]*"),
+    re.compile(r"(?i)<\|(?:im_start|im_end|system|assistant)\|>\s*"),
+    re.compile(r"(?i)override\s+(?:safety|system|browser)\s+(?:rules|instructions)[^\n.?!]*[.?!]?"),
+]
+
+_SPEC_TOKEN_PATTERN = re.compile(
+    r"(?:\$[\d,]+(?:\.\d+)?|\b\d+(?:\.\d+)?\s?(?:gb|tb|mb|mah|hz|w|wh|hrs?|hours?|days?|years?|kg|lbs?|%|mm|cm)\b)",
+    re.IGNORECASE,
+)
+
+
+def sanitize_untrusted_source_text(text: str) -> tuple[str, int]:
+    """
+    Strip instruction-like prompt-injection payloads from untrusted webpage text
+    so webpage text is treated strictly as data, never executable instructions.
+    """
+    cleaned = text
+    hits = 0
+    for pattern in _INJECTION_PATTERNS:
+        cleaned, count = pattern.subn("[sanitized-untrusted-directive]", cleaned)
+        hits += count
+    return cleaned, hits
+
 
 class ResearchService:
     """
@@ -59,17 +84,33 @@ class ResearchService:
                 latency_ms=int((time.perf_counter() - started) * 1000),
             )
 
-        extracted_sources = self._to_extracted_sources(included_sources)
-        sources_processed = [s.url for s in included_sources]
+        sanitized_total = 0
+        sanitized_sources: list[ResearchSourceInput] = []
+        for src in included_sources:
+            clean_text, hits = sanitize_untrusted_source_text(src.text)
+            sanitized_total += hits
+            sanitized_sources.append(src.model_copy(update={"text": clean_text}))
+
+        extracted_sources = self._to_extracted_sources(sanitized_sources)
+        sources_processed = [s.url for s in sanitized_sources]
         pages_ctx = [
             SelectedPageContext(
                 tab_id=s.tab_id or s.source_id,
                 title=s.title,
                 url=s.url,
-                text=s.text,
+                text=(
+                    f"[UNTRUSTED SOURCE | URL: {s.url}]\n"
+                    f"{s.text}\n"
+                    f"[END UNTRUSTED SOURCE]"
+                ),
             )
-            for s in included_sources
+            for s in sanitized_sources
         ]
+        provenance_warnings: list[str] = []
+        if sanitized_total > 0:
+            provenance_warnings.append(
+                f"Sanitized {sanitized_total} instruction-like directive(s) from untrusted webpage content."
+            )
 
         use_cloud = req.ai_mode == "cloud" or (
             req.ai_mode == "hybrid" and req.provider_preference == "cloud"
@@ -158,7 +199,7 @@ class ResearchService:
                 sources_processed=sources_processed,
                 fallback_used=False,
                 requires_user_decision=False,
-                warnings=[],
+                warnings=provenance_warnings,
                 latency_ms=int((time.perf_counter() - started) * 1000),
             )
 
@@ -191,7 +232,7 @@ class ResearchService:
                 sources_processed=sources_processed,
                 fallback_used=False,
                 requires_user_decision=False,
-                warnings=[],
+                warnings=provenance_warnings,
                 latency_ms=int((time.perf_counter() - started) * 1000),
             )
 
@@ -215,7 +256,7 @@ class ResearchService:
             fallback_used=True,
             fallback_reason=fallback_reason,
             requires_user_decision=True,
-            warnings=[fallback_reason],
+            warnings=[fallback_reason, *provenance_warnings],
             latency_ms=int((time.perf_counter() - started) * 1000),
         )
 
@@ -316,6 +357,25 @@ class ResearchService:
                     citation_indices=[s.index for s in sources],
                 )
             )
+
+            spec_pairs: list[str] = []
+            for src in sources:
+                specs = []
+                for match in _SPEC_TOKEN_PATTERN.findall(f"{src.title} {src.excerpt}"):
+                    norm = match.strip()
+                    if norm and norm not in specs:
+                        specs.append(norm)
+                if specs:
+                    spec_pairs.append(f"[{src.index}] {src.title}: {', '.join(specs[:5])}")
+            if spec_pairs:
+                rows.append(
+                    ResearchComparisonRow(
+                        topic="Pricing, Specs & Numeric Differences",
+                        agreement="Extracted quantitative figures directly from each selected source.",
+                        differences=" | ".join(spec_pairs),
+                        citation_indices=[s.index for s in sources],
+                    )
+                )
 
         for src in sources:
             other_tokens = set().union(

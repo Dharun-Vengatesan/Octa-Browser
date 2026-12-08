@@ -5,9 +5,13 @@ from fastapi.middleware.cors import CORSMiddleware
 import uvicorn
 
 from app.api.routes.assistant import router as assistant_router
+from app.api.routes.autopilot import router as autopilot_router
 from app.api.routes.health import router as health_router
+from app.api.routes.intelligence import router as intelligence_router
+from app.api.routes.live import router as live_router
 from app.api.routes.research import router as research_router
 from app.api.routes.search import router as search_router
+from app.api.routes.voice import router as voice_router
 from app.core.config import get_settings
 
 
@@ -34,6 +38,10 @@ def create_app() -> FastAPI:
     app.include_router(search_router)
     app.include_router(assistant_router)
     app.include_router(research_router)
+    app.include_router(live_router)
+    app.include_router(autopilot_router)
+    app.include_router(intelligence_router)
+    app.include_router(voice_router)
     return app
 
 

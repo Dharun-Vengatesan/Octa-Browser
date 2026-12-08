@@ -6,11 +6,23 @@ import type {
   AppSettings,
   AssistantAnalyzeInput,
   AssistantAnalyzeResponse,
+  AutomationHistoryEntry,
+  AutopilotTaskState,
   BookmarkItem,
+  BrowserActionRecord,
+  BrowserActionRequest,
+  BrowserActionResult,
   BrowserState,
   ClearDataOptions,
+  DownloadEntry,
   HistoryEntry,
+  IntelligenceCommandInput,
+  IntelligenceCommandResult,
+  LiveChatResult,
+  LiveChatSendInput,
+  LiveConversation,
   OllamaModelsResult,
+  OllamaStatus,
   PendingPermissionPrompt,
   PermissionKey,
   PrivacyRuntimeSnapshot,
@@ -19,10 +31,16 @@ import type {
   ResearchExportPayload,
   ResearchSession,
   RuntimeVersions,
+  ScheduledResearchTask,
+  ScheduledTaskType,
   SearchHistoryEntry,
   SystemMetrics,
   TabInfo,
-  ViewportBounds
+  ViewportBounds,
+  VoiceConfiguration,
+  VoicePipelineStatus,
+  VoiceSynthesizeResult,
+  VoiceTranscribeResult
 } from '@octa/shared-types';
 import { IPC_CHANNELS } from './ipc/channels';
 
@@ -90,6 +108,37 @@ export interface OctaBridgeAPI {
     analyze: (input: AssistantAnalyzeInput) => Promise<AssistantAnalyzeResponse>;
     listOllamaModels: () => Promise<OllamaModelsResult>;
   };
+  live: {
+    listConversations: () => Promise<LiveConversation[]>;
+    createConversation: (title?: string) => Promise<LiveConversation>;
+    sendMessage: (input: LiveChatSendInput) => Promise<LiveChatResult>;
+    stopResponse: (conversationId: string) => Promise<boolean>;
+    clearConversation: (conversationId: string) => Promise<LiveConversation | null>;
+    deleteConversation: (conversationId: string) => Promise<LiveConversation[]>;
+    getOllamaStatus: () => Promise<OllamaStatus>;
+    getVoiceConfig: () => Promise<VoiceConfiguration>;
+    saveVoiceConfig: (patch: Partial<VoiceConfiguration>) => Promise<VoiceConfiguration>;
+  };
+  actions: {
+    execute: (req: BrowserActionRequest) => Promise<BrowserActionResult>;
+    listHistory: (limit?: number) => Promise<BrowserActionRecord[]>;
+    clearHistory: () => Promise<BrowserActionRecord[]>;
+  };
+  downloads: {
+    list: () => Promise<DownloadEntry[]>;
+    clear: () => Promise<DownloadEntry[]>;
+    onUpdated: (listener: (downloads: DownloadEntry[]) => void) => () => void;
+  };
+  autopilot: {
+    getState: () => Promise<AutopilotTaskState>;
+    setEnabled: (enabled: boolean) => Promise<AutopilotTaskState>;
+    startTask: (instruction: string) => Promise<AutopilotTaskState>;
+    approveStep: (approved: boolean) => Promise<AutopilotTaskState>;
+    emergencyStop: () => Promise<AutopilotTaskState>;
+    listHistory: (limit?: number) => Promise<AutomationHistoryEntry[]>;
+    clearHistory: () => Promise<AutomationHistoryEntry[]>;
+    onStateChanged: (listener: (state: AutopilotTaskState) => void) => () => void;
+  };
   research: {
     listSessions: () => Promise<ResearchSession[]>;
     createSession: (title: string) => Promise<ResearchSession>;
@@ -109,6 +158,27 @@ export interface OctaBridgeAPI {
       sessionId: string,
       format: 'markdown' | 'json'
     ) => Promise<{ saved: boolean; filePath: string | null }>;
+  };
+  intelligence: {
+    runCommand: (input: IntelligenceCommandInput) => Promise<IntelligenceCommandResult | null>;
+  };
+  scheduler: {
+    listTasks: () => Promise<ScheduledResearchTask[]>;
+    createTask: (input: {
+      title: string;
+      taskType: ScheduledTaskType;
+      target: string;
+      intervalMinutes: number;
+    }) => Promise<ScheduledResearchTask[]>;
+    toggleTask: (taskId: string, enabled: boolean) => Promise<ScheduledResearchTask[]>;
+    runNow: (taskId: string) => Promise<ScheduledResearchTask[]>;
+    deleteTask: (taskId: string) => Promise<ScheduledResearchTask[]>;
+    onUpdated: (listener: (tasks: ScheduledResearchTask[]) => void) => () => void;
+  };
+  voice: {
+    getStatus: () => Promise<VoicePipelineStatus>;
+    transcribeAudio: (audioBase64: string) => Promise<VoiceTranscribeResult>;
+    synthesizeSpeech: (text: string) => Promise<VoiceSynthesizeResult>;
   };
   system: {
     getVersions: () => Promise<RuntimeVersions>;
@@ -191,6 +261,53 @@ const octaAPI: OctaBridgeAPI = {
     analyze: (input) => ipcRenderer.invoke(IPC_CHANNELS.AI_ASSISTANT_ANALYZE, input),
     listOllamaModels: () => ipcRenderer.invoke(IPC_CHANNELS.AI_OLLAMA_MODELS)
   },
+  live: {
+    listConversations: () => ipcRenderer.invoke(IPC_CHANNELS.LIVE_LIST_CONVERSATIONS),
+    createConversation: (title) => ipcRenderer.invoke(IPC_CHANNELS.LIVE_CREATE_CONVERSATION, title),
+    sendMessage: (input) => ipcRenderer.invoke(IPC_CHANNELS.LIVE_SEND_MESSAGE, input),
+    stopResponse: (conversationId) =>
+      ipcRenderer.invoke(IPC_CHANNELS.LIVE_STOP_RESPONSE, conversationId),
+    clearConversation: (conversationId) =>
+      ipcRenderer.invoke(IPC_CHANNELS.LIVE_CLEAR_CONVERSATION, conversationId),
+    deleteConversation: (conversationId) =>
+      ipcRenderer.invoke(IPC_CHANNELS.LIVE_DELETE_CONVERSATION, conversationId),
+    getOllamaStatus: () => ipcRenderer.invoke(IPC_CHANNELS.LIVE_OLLAMA_STATUS),
+    getVoiceConfig: () => ipcRenderer.invoke(IPC_CHANNELS.LIVE_GET_VOICE_CONFIG),
+    saveVoiceConfig: (patch) => ipcRenderer.invoke(IPC_CHANNELS.LIVE_SAVE_VOICE_CONFIG, patch)
+  },
+  actions: {
+    execute: (req) => ipcRenderer.invoke(IPC_CHANNELS.ACTION_EXECUTE, req),
+    listHistory: (limit) => ipcRenderer.invoke(IPC_CHANNELS.ACTION_LIST_HISTORY, limit),
+    clearHistory: () => ipcRenderer.invoke(IPC_CHANNELS.ACTION_CLEAR_HISTORY)
+  },
+  downloads: {
+    list: () => ipcRenderer.invoke(IPC_CHANNELS.DOWNLOADS_LIST),
+    clear: () => ipcRenderer.invoke(IPC_CHANNELS.DOWNLOADS_CLEAR),
+    onUpdated: (listener) => {
+      const wrapped = (_event: Electron.IpcRendererEvent, list: DownloadEntry[]) => listener(list);
+      ipcRenderer.on(IPC_CHANNELS.DOWNLOADS_UPDATED, wrapped);
+      return () => {
+        ipcRenderer.removeListener(IPC_CHANNELS.DOWNLOADS_UPDATED, wrapped);
+      };
+    }
+  },
+  autopilot: {
+    getState: () => ipcRenderer.invoke(IPC_CHANNELS.AUTOPILOT_GET_STATE),
+    setEnabled: (enabled) => ipcRenderer.invoke(IPC_CHANNELS.AUTOPILOT_SET_ENABLED, enabled),
+    startTask: (instruction) => ipcRenderer.invoke(IPC_CHANNELS.AUTOPILOT_START_TASK, instruction),
+    approveStep: (approved) => ipcRenderer.invoke(IPC_CHANNELS.AUTOPILOT_APPROVE_STEP, approved),
+    emergencyStop: () => ipcRenderer.invoke(IPC_CHANNELS.AUTOPILOT_STOP),
+    listHistory: (limit) => ipcRenderer.invoke(IPC_CHANNELS.AUTOPILOT_LIST_HISTORY, limit),
+    clearHistory: () => ipcRenderer.invoke(IPC_CHANNELS.AUTOPILOT_CLEAR_HISTORY),
+    onStateChanged: (listener) => {
+      const wrapped = (_event: Electron.IpcRendererEvent, state: AutopilotTaskState) =>
+        listener(state);
+      ipcRenderer.on(IPC_CHANNELS.AUTOPILOT_STATE_CHANGED, wrapped);
+      return () => {
+        ipcRenderer.removeListener(IPC_CHANNELS.AUTOPILOT_STATE_CHANGED, wrapped);
+      };
+    }
+  },
   research: {
     listSessions: () => ipcRenderer.invoke(IPC_CHANNELS.RESEARCH_LIST_SESSIONS),
     createSession: (title) => ipcRenderer.invoke(IPC_CHANNELS.RESEARCH_CREATE_SESSION, title),
@@ -205,6 +322,29 @@ const octaAPI: OctaBridgeAPI = {
     exportSession: (sessionId) => ipcRenderer.invoke(IPC_CHANNELS.RESEARCH_EXPORT, sessionId),
     saveExportFile: (sessionId, format) =>
       ipcRenderer.invoke(IPC_CHANNELS.RESEARCH_SAVE_EXPORT_FILE, sessionId, format)
+  },
+  intelligence: {
+    runCommand: (input) => ipcRenderer.invoke(IPC_CHANNELS.INTELLIGENCE_RUN_COMMAND, input)
+  },
+  scheduler: {
+    listTasks: () => ipcRenderer.invoke(IPC_CHANNELS.SCHEDULER_LIST),
+    createTask: (input) => ipcRenderer.invoke(IPC_CHANNELS.SCHEDULER_CREATE, input),
+    toggleTask: (taskId, enabled) => ipcRenderer.invoke(IPC_CHANNELS.SCHEDULER_TOGGLE, taskId, enabled),
+    runNow: (taskId) => ipcRenderer.invoke(IPC_CHANNELS.SCHEDULER_RUN_NOW, taskId),
+    deleteTask: (taskId) => ipcRenderer.invoke(IPC_CHANNELS.SCHEDULER_DELETE, taskId),
+    onUpdated: (listener) => {
+      const wrapped = (_event: Electron.IpcRendererEvent, tasks: ScheduledResearchTask[]) =>
+        listener(tasks);
+      ipcRenderer.on(IPC_CHANNELS.SCHEDULER_UPDATED, wrapped);
+      return () => {
+        ipcRenderer.removeListener(IPC_CHANNELS.SCHEDULER_UPDATED, wrapped);
+      };
+    }
+  },
+  voice: {
+    getStatus: () => ipcRenderer.invoke(IPC_CHANNELS.VOICE_GET_STATUS),
+    transcribeAudio: (audioBase64) => ipcRenderer.invoke(IPC_CHANNELS.VOICE_TRANSCRIBE, audioBase64),
+    synthesizeSpeech: (text) => ipcRenderer.invoke(IPC_CHANNELS.VOICE_SYNTHESIZE, text)
   },
   system: {
     getVersions: () => ipcRenderer.invoke(IPC_CHANNELS.SYSTEM_VERSIONS),
