@@ -74,6 +74,7 @@ import io.octabrowser.mobile.privacy.DohProviderOption
 import io.octabrowser.mobile.privacy.PrivacySettings
 import io.octabrowser.mobile.privacy.PrivacyTelemetryState
 import io.octabrowser.mobile.privacy.SearchProviderOption
+import io.octabrowser.mobile.privacy.UrlSanitizer
 import io.octabrowser.mobile.ui.theme.OctaAccent
 import io.octabrowser.mobile.ui.theme.OctaBg
 import io.octabrowser.mobile.ui.theme.OctaBorder
