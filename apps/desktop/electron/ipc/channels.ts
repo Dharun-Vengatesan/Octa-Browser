@@ -63,6 +63,7 @@ export const IPC_CHANNELS = {
   ACTION_CLEAR_HISTORY: 'octa:actions:clear-history',
   DOWNLOADS_LIST: 'octa:downloads:list',
   DOWNLOADS_CLEAR: 'octa:downloads:clear',
+  DOWNLOADS_DELETE_FILE: 'octa:downloads:delete-file',
   DOWNLOADS_UPDATED: 'octa:downloads:updated',
 
   // OCTA Autopilot (Phase 5)

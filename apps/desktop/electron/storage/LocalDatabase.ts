@@ -209,6 +209,20 @@ export class LocalDatabase {
         created_at TEXT NOT NULL
       );
     `);
+
+    const downloadCols = this.db.prepare('PRAGMA table_info(downloads)').all() as Array<{
+      name: string;
+    }>;
+    const colNames = new Set(downloadCols.map((c) => c.name));
+    if (!colNames.has('risk_level')) {
+      this.db.exec("ALTER TABLE downloads ADD COLUMN risk_level TEXT DEFAULT 'safe';");
+    }
+    if (!colNames.has('risk_reason')) {
+      this.db.exec('ALTER TABLE downloads ADD COLUMN risk_reason TEXT;');
+    }
+    if (!colNames.has('sha256')) {
+      this.db.exec('ALTER TABLE downloads ADD COLUMN sha256 TEXT;');
+    }
   }
 
   getSettings(): AppSettings {
@@ -923,13 +937,16 @@ export class LocalDatabase {
     this.db
       .prepare(
         `
-        INSERT INTO downloads (id, filename, url, save_path, total_bytes, received_bytes, state, started_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO downloads (id, filename, url, save_path, total_bytes, received_bytes, state, risk_level, risk_reason, sha256, started_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET
           save_path = excluded.save_path,
           total_bytes = excluded.total_bytes,
           received_bytes = excluded.received_bytes,
-          state = excluded.state
+          state = excluded.state,
+          risk_level = excluded.risk_level,
+          risk_reason = excluded.risk_reason,
+          sha256 = COALESCE(excluded.sha256, downloads.sha256)
       `
       )
       .run(
@@ -940,6 +957,9 @@ export class LocalDatabase {
         entry.totalBytes,
         entry.receivedBytes,
         entry.state,
+        entry.riskLevel ?? 'safe',
+        entry.riskReason ?? null,
+        entry.sha256 ?? null,
         entry.startedAt
       );
   }
@@ -947,9 +967,22 @@ export class LocalDatabase {
   listDownloads(limit = 50): DownloadEntry[] {
     const safeLimit = Math.max(1, Math.min(limit, 200));
     const stmt = this.db.prepare(
-      'SELECT id, filename, url, save_path as savePath, total_bytes as totalBytes, received_bytes as receivedBytes, state, started_at as startedAt FROM downloads ORDER BY started_at DESC LIMIT ?'
+      'SELECT id, filename, url, save_path as savePath, total_bytes as totalBytes, received_bytes as receivedBytes, state, risk_level as riskLevel, risk_reason as riskReason, sha256, started_at as startedAt FROM downloads ORDER BY started_at DESC LIMIT ?'
     );
     return stmt.all(safeLimit) as unknown as DownloadEntry[];
+  }
+
+  getDownloadById(id: string): DownloadEntry | null {
+    const row = this.db
+      .prepare(
+        'SELECT id, filename, url, save_path as savePath, total_bytes as totalBytes, received_bytes as receivedBytes, state, risk_level as riskLevel, risk_reason as riskReason, sha256, started_at as startedAt FROM downloads WHERE id = ?'
+      )
+      .get(id);
+    return (row as unknown as DownloadEntry | undefined) ?? null;
+  }
+
+  deleteDownloadRecord(id: string): void {
+    this.db.prepare('DELETE FROM downloads WHERE id = ?').run(id);
   }
 
   clearDownloads(): void {

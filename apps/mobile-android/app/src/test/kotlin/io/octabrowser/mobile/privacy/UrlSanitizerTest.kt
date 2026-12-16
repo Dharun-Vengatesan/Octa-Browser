@@ -1,6 +1,7 @@
 package io.octabrowser.mobile.privacy
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -55,5 +56,21 @@ class UrlSanitizerTest {
             httpsOnly = true
         )
         assertTrue(externalIntent is NavigationDecision.ConfirmExternalIntent)
+    }
+
+    @Test
+    fun detectsPunycodeAndClassifiesCryptominerAndFingerprinterHosts() {
+        assertTrue(UrlSanitizer.isPunycodeHost("https://xn--pple-43d.com/login"))
+        assertFalse(UrlSanitizer.isPunycodeHost("https://apple.com/"))
+        assertEquals(TrackerCategory.CRYPTOMINER, UrlSanitizer.classifyHost("https://coinhive.com/lib/min.js"))
+        assertEquals(TrackerCategory.FINGERPRINTER, UrlSanitizer.classifyHost("https://cdn.fpjs.io/agent.js"))
+
+        val loopback = UrlSanitizer.evaluateNavigation(
+            rawUrl = "http://127.0.0.1:8080/health",
+            stripTrackingParams = true,
+            httpsOnly = true
+        )
+        assertTrue(loopback is NavigationDecision.Allow)
+        assertEquals("http://127.0.0.1:8080/health", (loopback as NavigationDecision.Allow).sanitizedUrl)
     }
 }

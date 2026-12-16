@@ -6,6 +6,7 @@ interface DownloadsPageProps {
   downloads: DownloadEntry[];
   onRefresh: () => Promise<void>;
   onClear: () => Promise<void>;
+  onDeleteFile: (downloadId: string) => Promise<void>;
 }
 
 function formatBytes(bytes: number): string {
@@ -18,7 +19,8 @@ function formatBytes(bytes: number): string {
 export const DownloadsPage: React.FC<DownloadsPageProps> = ({
   downloads,
   onRefresh,
-  onClear
+  onClear,
+  onDeleteFile
 }) => {
   useEffect(() => {
     void onRefresh();
@@ -70,31 +72,60 @@ export const DownloadsPage: React.FC<DownloadsPageProps> = ({
                       <span className="truncate font-semibold text-octa-text">
                         {item.filename}
                       </span>
+                      {item.riskLevel && item.riskLevel !== 'safe' && (
+                        <span
+                          className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase ${
+                            item.riskLevel === 'high-risk'
+                              ? 'bg-octa-danger/20 text-octa-danger'
+                              : 'bg-octa-warning/20 text-octa-warning'
+                          }`}
+                        >
+                          {item.riskLevel}
+                        </span>
+                      )}
                     </div>
+                    {item.riskReason && (
+                      <div className="mt-1 text-[11px] text-octa-warning">{item.riskReason}</div>
+                    )}
                     <div className="mt-1 truncate font-mono text-[10px] text-octa-muted">
                       {item.savePath}
                     </div>
                     <div className="mt-0.5 truncate font-mono text-[10px] text-octa-muted">
                       Source: {item.url}
                     </div>
+                    {item.sha256 && (
+                      <div className="mt-0.5 truncate font-mono text-[10px] text-octa-teal">
+                        SHA-256: {item.sha256}
+                      </div>
+                    )}
                   </div>
 
-                  <div className="shrink-0 text-right font-mono text-[11px]">
-                    <div
-                      className={`uppercase ${
-                        item.state === 'completed'
-                          ? 'text-octa-teal'
-                          : item.state === 'progressing'
-                            ? 'text-octa-accent'
-                            : 'text-octa-danger'
-                      }`}
+                  <div className="flex shrink-0 items-center gap-3 text-right font-mono text-[11px]">
+                    <div>
+                      <div
+                        className={`uppercase ${
+                          item.state === 'completed'
+                            ? 'text-octa-teal'
+                            : item.state === 'progressing'
+                              ? 'text-octa-accent'
+                              : 'text-octa-danger'
+                        }`}
+                      >
+                        {item.state}
+                      </div>
+                      <div className="mt-0.5 text-octa-muted">
+                        {formatBytes(item.receivedBytes)}
+                        {item.totalBytes > 0 ? ` / ${formatBytes(item.totalBytes)}` : ''}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void onDeleteFile(item.id)}
+                      className="rounded border border-octa-border bg-octa-surface px-2 py-1 text-[10px] text-octa-muted hover:border-octa-danger hover:text-octa-danger"
+                      title="Delete file from disk and remove record"
                     >
-                      {item.state}
-                    </div>
-                    <div className="mt-0.5 text-octa-muted">
-                      {formatBytes(item.receivedBytes)}
-                      {item.totalBytes > 0 ? ` / ${formatBytes(item.totalBytes)}` : ''}
-                    </div>
+                      Delete
+                    </button>
                   </div>
                 </div>
               ))}

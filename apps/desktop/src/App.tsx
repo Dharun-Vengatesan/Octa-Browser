@@ -124,6 +124,7 @@ export const App: React.FC = () => {
     executeBrowserAction,
     refreshDownloads,
     clearDownloads,
+    deleteDownloadFile,
     setAutopilotEnabled,
     startAutopilotTask,
     approveAutopilotStep,
@@ -317,6 +318,7 @@ export const App: React.FC = () => {
                   downloads={downloads}
                   onRefresh={refreshDownloads}
                   onClear={clearDownloads}
+                  onDeleteFile={deleteDownloadFile}
                 />
               );
             case INTERNAL_URLS.ABOUT:

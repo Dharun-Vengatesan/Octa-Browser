@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs/promises';
 import path from 'node:path';
 import { app, BrowserWindow, session, webContents, type Session } from 'electron';
 import type {
@@ -11,17 +12,23 @@ import type {
   PermissionKey,
   PermissionPolicy,
   PrivacyRuntimeSnapshot,
-  RequestLogEntry
+  RequestLogEntry,
+  SecurityDefenseAlert,
+  SecurityHeaderAudit
 } from '@octa/shared-types';
-import { SEARCH_PROVIDERS } from '@octa/shared-config';
+import { DOH_PROVIDERS, SEARCH_PROVIDERS } from '@octa/shared-config';
 import { IPC_CHANNELS } from '../ipc/channels';
 import type { LocalDatabase } from '../storage/LocalDatabase';
 import {
+  assessDownloadRisk,
+  auditSecurityHeaders,
   classifyTrackerHost,
   isThirdPartyRequest,
   mapElectronPermission,
   shouldStripCookies,
-  stripHeaderCaseInsensitive
+  stripHeaderCaseInsensitive,
+  stripTrackingUrlParams,
+  upgradeHttpToHttps
 } from './privacyRules';
 
 export const WEB_SESSION_PARTITION = 'persist:octa-web';
@@ -53,8 +60,12 @@ export class PrivacyGuard {
   private blockedRequestsCount = 0;
   private allowedRequestsCount = 0;
   private cookiesStrippedCount = 0;
+  private strippedParamsCount = 0;
+  private blockedDownloadsCount = 0;
   private recentBlockedDomains: string[] = [];
   private recentRequests: RequestLogEntry[] = [];
+  private recentSecurityAlerts: SecurityDefenseAlert[] = [];
+  private latestHeaderAudit: SecurityHeaderAudit | null = null;
   private externalServicesMap = new Map<string, ExternalServiceSummary>();
   private recentPermissionEvents: PermissionEvent[] = [];
   private aiSharedOrigins = new Set<string>();
@@ -76,6 +87,14 @@ export class PrivacyGuard {
     this.webSession = session.fromPartition(WEB_SESSION_PARTITION);
 
     this.configureShellCsp(deps.isDev);
+    this.applyNetworkHardening(deps.initialSettings);
+    app.on('web-contents-created', (_ev, wc) => {
+      if (!wc.isDestroyed() && wc.session === this.webSession) {
+        wc.setWebRTCIPHandlingPolicy(
+          this.settings.webrtcIpLock ? 'disable_non_proxied_udp' : 'default'
+        );
+      }
+    });
     this.configureWebSessionPermissions();
     this.configureWebSessionRequests();
     this.configureDownloads();
@@ -83,6 +102,39 @@ export class PrivacyGuard {
 
   updateSettings(next: AppSettings): void {
     this.settings = next;
+    this.applyNetworkHardening(next);
+  }
+
+  private applyNetworkHardening(settings: AppSettings): void {
+    const webrtcPolicy = settings.webrtcIpLock ? 'disable_non_proxied_udp' : 'default';
+    try {
+      for (const wc of webContents.getAllWebContents()) {
+        if (!wc.isDestroyed() && wc.session === this.webSession) {
+          wc.setWebRTCIPHandlingPolicy(webrtcPolicy);
+        }
+      }
+    } catch {
+      // Ignore if webContents enumeration is unavailable in headless/test harness.
+    }
+
+    try {
+      const doh = DOH_PROVIDERS[settings.dohProvider] ?? DOH_PROVIDERS.system;
+      if (doh.id !== 'system' && doh.template) {
+        app.configureHostResolver({
+          enableBuiltInResolver: true,
+          secureDnsMode: 'secure',
+          secureDnsServers: [doh.template]
+        });
+      } else {
+        app.configureHostResolver({
+          enableBuiltInResolver: false,
+          secureDnsMode: 'off',
+          secureDnsServers: []
+        });
+      }
+    } catch {
+      // configureHostResolver is only supported when app is ready in Electron runtime.
+    }
   }
 
   private configureShellCsp(isDev: boolean): void {
@@ -357,9 +409,39 @@ export class PrivacyGuard {
         typeof details.webContentsId === 'number'
           ? this.getTabInfoForWebContents(details.webContentsId)
           : null;
+
+      if (this.settings.httpsOnlyMode && details.resourceType === 'mainFrame') {
+        const httpsCheck = upgradeHttpToHttps(details.url);
+        if (httpsCheck.upgraded && httpsCheck.url !== details.url) {
+          this.recordSecurityAlert({
+            category: 'https-upgrade',
+            severity: 'info',
+            detail: `Upgraded plaintext HTTP navigation to HTTPS.`,
+            target: hostname
+          });
+          callback({ redirectURL: httpsCheck.url });
+          return;
+        }
+      }
+
       const firstPartyUrl = this.getFirstPartyUrlForRequest(details);
       const thirdParty =
         details.resourceType !== 'mainFrame' && isThirdPartyRequest(details.url, firstPartyUrl);
+
+      if (this.settings.trackerGuardEnabled) {
+        const sanitized = stripTrackingUrlParams(details.url);
+        if (sanitized.strippedCount > 0 && sanitized.url !== details.url) {
+          this.strippedParamsCount += sanitized.strippedCount;
+          this.recordSecurityAlert({
+            category: 'tracking-param',
+            severity: 'info',
+            detail: `Stripped ${sanitized.strippedCount} tracking query parameter(s).`,
+            target: hostname
+          });
+          callback({ redirectURL: sanitized.url });
+          return;
+        }
+      }
 
       if (this.settings.trackerGuardEnabled && details.resourceType !== 'mainFrame') {
         const match = classifyTrackerHost(hostname);
@@ -367,6 +449,14 @@ export class PrivacyGuard {
           this.blockedRequestsCount += 1;
           if (!this.recentBlockedDomains.includes(hostname)) {
             this.recentBlockedDomains = [hostname, ...this.recentBlockedDomains].slice(0, 25);
+          }
+          if (match.category === 'cryptominer') {
+            this.recordSecurityAlert({
+              category: 'cryptominer',
+              severity: 'high',
+              detail: `Blocked cryptominer script (${match.rule ?? hostname}).`,
+              target: hostname
+            });
           }
           this.recordRequestTelemetry({
             tabId: tabInfo?.tabId,
@@ -399,6 +489,7 @@ export class PrivacyGuard {
 
     this.webSession.webRequest.onBeforeSendHeaders((details, callback) => {
       let headers = { ...details.requestHeaders };
+
       const firstPartyUrl = this.getFirstPartyUrlForRequest(details);
       const thirdParty =
         details.resourceType !== 'mainFrame' && isThirdPartyRequest(details.url, firstPartyUrl);
@@ -406,6 +497,18 @@ export class PrivacyGuard {
       if (this.settings.sendDoNotTrack) {
         headers['DNT'] = '1';
         headers['Sec-GPC'] = '1';
+        if (thirdParty) {
+          for (const key of Object.keys(headers)) {
+            if (key.toLowerCase() === 'referer' && typeof headers[key] === 'string') {
+              try {
+                const refParsed = new URL(headers[key] as string);
+                headers[key] = `${refParsed.origin}/`;
+              } catch {
+                // Keep untouched if malformed.
+              }
+            }
+          }
+        }
       }
 
       if (shouldStripCookies(this.settings.cookiePolicy, thirdParty)) {
@@ -424,6 +527,10 @@ export class PrivacyGuard {
       if (!details.responseHeaders) {
         callback({ responseHeaders: details.responseHeaders });
         return;
+      }
+
+      if (details.resourceType === 'mainFrame') {
+        this.latestHeaderAudit = auditSecurityHeaders(details.url, details.responseHeaders);
       }
 
       const firstPartyUrl = this.getFirstPartyUrlForRequest(details);
@@ -464,6 +571,8 @@ export class PrivacyGuard {
     this.webSession.on('will-download', (_event, item) => {
       const id = crypto.randomUUID();
       const safeName = path.basename(item.getFilename() || 'download.bin');
+      const sourceUrl = item.getURL();
+      const risk = assessDownloadRisk(safeName, sourceUrl);
       const savePath = path.join(app.getPath('downloads'), safeName);
       item.setSavePath(savePath);
 
@@ -477,19 +586,35 @@ export class PrivacyGuard {
         }
       };
 
-      const recordState = (state: DownloadEntry['state']) => {
+      const recordState = (state: DownloadEntry['state'], sha256?: string | null) => {
         this.db.upsertDownload({
           id,
           filename: safeName,
-          url: item.getURL(),
+          url: sourceUrl,
           savePath: item.getSavePath() || savePath,
           totalBytes: item.getTotalBytes(),
           receivedBytes: item.getReceivedBytes(),
           state,
+          riskLevel: risk.riskLevel,
+          riskReason: risk.reason,
+          sha256: sha256 ?? null,
           startedAt
         });
         emitList();
       };
+
+      if (risk.riskLevel === 'high-risk') {
+        this.blockedDownloadsCount += 1;
+        this.recordSecurityAlert({
+          category: risk.smuggled ? 'html-smuggling' : 'dangerous-download',
+          severity: 'high',
+          detail: risk.reason ?? `Blocked high-risk download: ${safeName}`,
+          target: safeName
+        });
+        item.cancel();
+        recordState('cancelled');
+        return;
+      }
 
       recordState('progressing');
 
@@ -504,9 +629,37 @@ export class PrivacyGuard {
             : state === 'cancelled'
               ? 'cancelled'
               : 'interrupted';
-        recordState(mapped);
+        if (mapped !== 'completed') {
+          recordState(mapped, null);
+          return;
+        }
+        const finalPath = item.getSavePath() || savePath;
+        void fs
+          .readFile(finalPath)
+          .then((buf) => crypto.createHash('sha256').update(buf).digest('hex'))
+          .catch(() => null)
+          .then((hash) => {
+            recordState('completed', hash);
+          });
       });
     });
+  }
+
+  private recordSecurityAlert(input: {
+    category: SecurityDefenseAlert['category'];
+    severity: SecurityDefenseAlert['severity'];
+    detail: string;
+    target: string;
+  }): void {
+    const alert: SecurityDefenseAlert = {
+      id: crypto.randomUUID(),
+      category: input.category,
+      severity: input.severity,
+      detail: input.detail,
+      target: input.target,
+      timestamp: new Date().toISOString()
+    };
+    this.recentSecurityAlerts = [alert, ...this.recentSecurityAlerts].slice(0, 40);
   }
 
   recordAISharedPages(urls: string[]): void {
@@ -549,8 +702,12 @@ export class PrivacyGuard {
       this.blockedRequestsCount = 0;
       this.allowedRequestsCount = 0;
       this.cookiesStrippedCount = 0;
+      this.strippedParamsCount = 0;
+      this.blockedDownloadsCount = 0;
       this.recentBlockedDomains = [];
       this.recentRequests = [];
+      this.recentSecurityAlerts = [];
+      this.latestHeaderAudit = null;
       this.externalServicesMap.clear();
       this.recentPermissionEvents = [];
       this.aiSharedOrigins.clear();
@@ -610,8 +767,12 @@ export class PrivacyGuard {
       blockedRequestsCount: this.blockedRequestsCount,
       allowedRequestsCount: this.allowedRequestsCount,
       cookiesStrippedCount: this.cookiesStrippedCount,
+      strippedParamsCount: this.strippedParamsCount,
+      blockedDownloadsCount: this.blockedDownloadsCount,
       recentBlockedDomains: [...this.recentBlockedDomains],
       recentRequests: [...this.recentRequests],
+      recentSecurityAlerts: [...this.recentSecurityAlerts],
+      latestHeaderAudit: this.latestHeaderAudit,
       externalServices: externalServices.slice(0, 40),
       recentPermissionEvents: [...this.recentPermissionEvents],
       sitePermissions: this.db.listSitePermissions(),

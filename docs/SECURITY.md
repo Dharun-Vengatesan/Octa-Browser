@@ -37,3 +37,17 @@ Additional isolation rules:
 - **Zero Silent Tab Access**: `TabManager.extractSelectedTabContent` runs only on tabs explicitly authorized by the user; excluded research sources (`excluded: true`) are filtered prior to AI dispatch.
 - **Autopilot Tool Allowlist**: `AgentOrchestrator` and `BrowserActionService` allowlist safe browser tools only (blocking `exec_shell`, `eval_js`, `file://`, `javascript:`, sensitive `password`/`cvv`/`card` fields) and require interactive confirmation before sensitive click/checkout/submit targets, with an immediate Emergency Stop.
 - **Local Voice Subprocesses**: `VoiceService` runs validated local `whisper.cpp` and `piper` executables with `shell=False`, temporary file cleanup, and honest availability reporting without silent cloud fallback.
+
+## Blue-Team Active Browser Defenses & Pen-Test QA
+
+Inspired by browser-relevant defensive controls and threat models (strictly defensive, with zero offensive payload tooling shipped):
+
+- **Cryptominer & Fingerprinter Blocking (`privacyRules.ts`, `PrivacyGuard.ts`)**: Extends the tracker blocker with `cryptominer` and `fingerprinter` blocklists and emits high-severity defense alerts in `PrivacyRuntimeSnapshot.recentSecurityAlerts`.
+- **Tracking Query Parameter Stripping (`stripTrackingUrlParams`)**: Strips `utm_*`, `oly_*`, `hsa_*`, `fbclid`, `gclid`, `dclid`, `msclkid`, `mc_cid`, `mc_eid`, `igshid`, `yclid`, `twclid`, `_hsenc`, `_hsmi`, and `vero_id` on HTTP/HTTPS requests when Tracker Guard is enabled and redirects via `onBeforeRequest`.
+- **Cross-Site `Referer` Trimming**: When `sendDoNotTrack` is enabled, third-party requests trim `Referer` headers down to origin (`${origin}/`).
+- **Live HTTP Security Headers Audit (`auditSecurityHeaders`)**: Inspects main-frame responses in `onHeadersReceived` for `Content-Security-Policy`, `Strict-Transport-Security`, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, and `Permissions-Policy`, surfaced in the Privacy Inspector.
+- **HTML Smuggling & High-Risk Download Quarantine (`assessDownloadRisk`, `will-download`)**: Cancels high-risk Windows script downloads (`.bat`, `.cmd`, `.ps1`, `.vbs`, `.vbe`, `.hta`, `.scr`, `.pif`, `.lnk`, `.jse`) and script-triggered `blob:`/`data:` executables/archives via `item.cancel()`, records `risk_level` / `risk_reason` in SQLite (`downloads`), and increments `blockedDownloadsCount`.
+- **IDN / Punycode Spoof Indicator (`isPunycodeHost`, `AddressBar.tsx`)**: Flags `xn--` IDN hostnames in the address bar alongside true navigated URL reflection.
+- **Transport & Leak Hardening (`PrivacyGuard.ts`, `SettingsPage.tsx`)**: Enforces `httpsOnlyMode` upgrades on public `http://` main-frame requests (exempting loopback/`localhost`/`.local`), configurable DNS-over-HTTPS (`app.configureHostResolver` with `secureDnsMode: 'secure'` for Quad9, Cloudflare, or Mullvad), and WebRTC IP leak lock (`disable_non_proxied_udp` on `persist:octa-web`).
+- **Download Integrity & Safe Cleanup**: Computes local SHA-256 checksums for completed downloads and validates deletion paths are strictly inside `app.getPath('downloads')` before unlinking files.
+- **Pen-Test vs. Defense E2E Verification (`apps/desktop/tests/e2e/defense.spec.ts`)**: Runs an authorized local `127.0.0.1` test server covering query-param stripping, cryptominer request blocking, HTTP security header auditing, `blob:` HTML smuggling `.bat` cancellation, download SHA-256/cleanup, settings persistence, and link-spoof destination fidelity, alongside existing unit tests in `apps/desktop/tests/privacyRules.test.ts`.

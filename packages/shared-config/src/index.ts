@@ -1,4 +1,9 @@
-import type { AppSettings, ClearDataOptions, SearchProviderId } from '@octa/shared-types';
+import type {
+  AppSettings,
+  ClearDataOptions,
+  DohProviderId,
+  SearchProviderId
+} from '@octa/shared-types';
 
 export const OCTA_VERSION = '0.1.0';
 export const OCTA_TAGLINE = 'Explore the internet. Stay in control.';
@@ -48,6 +53,36 @@ export const SEARCH_PROVIDERS: Record<
   }
 };
 
+export const DOH_PROVIDERS: Record<
+  DohProviderId,
+  { id: DohProviderId; name: string; template: string; note: string }
+> = {
+  system: {
+    id: 'system',
+    name: 'System DNS (Default)',
+    template: '',
+    note: 'Uses OS resolver; compatible with corporate/offline networks.'
+  },
+  quad9: {
+    id: 'quad9',
+    name: 'Quad9 Encrypted DoH',
+    template: 'https://dns.quad9.net/dns-query',
+    note: 'Encrypted DNS-over-HTTPS with malicious-domain blocking.'
+  },
+  cloudflare: {
+    id: 'cloudflare',
+    name: 'Cloudflare (1.1.1.1) DoH',
+    template: 'https://cloudflare-dns.com/dns-query',
+    note: 'Fast encrypted DNS-over-HTTPS resolver.'
+  },
+  mullvad: {
+    id: 'mullvad',
+    name: 'Mullvad Ad/Tracker DoH',
+    template: 'https://adblock.dns.mullvad.net/dns-query',
+    note: 'Encrypted DNS with built-in ad & tracker domain filtering.'
+  }
+};
+
 export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'obsidian',
   homepageUrl: INTERNAL_URLS.HOME,
@@ -62,6 +97,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   trackerGuardEnabled: true,
   cookiePolicy: 'block_third_party',
   sendDoNotTrack: true,
+  httpsOnlyMode: true,
+  dohProvider: 'system',
+  webrtcIpLock: true,
   saveBrowsingHistory: true,
   saveSearchHistory: true,
   preferAISearchFromHome: true,

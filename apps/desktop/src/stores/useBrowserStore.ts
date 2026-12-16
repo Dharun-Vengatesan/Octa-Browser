@@ -148,6 +148,7 @@ interface BrowserStoreState {
   clearBrowserActionHistory: () => Promise<void>;
   refreshDownloads: () => Promise<void>;
   clearDownloads: () => Promise<void>;
+  deleteDownloadFile: (downloadId: string) => Promise<void>;
   setAutopilotEnabled: (enabled: boolean) => Promise<void>;
   startAutopilotTask: (instruction: string) => Promise<void>;
   approveAutopilotStep: (approved: boolean) => Promise<void>;
@@ -199,8 +200,12 @@ const FALLBACK_PRIVACY: PrivacyRuntimeSnapshot = {
   blockedRequestsCount: 0,
   allowedRequestsCount: 0,
   cookiesStrippedCount: 0,
+  strippedParamsCount: 0,
+  blockedDownloadsCount: 0,
   recentBlockedDomains: [],
   recentRequests: [],
+  recentSecurityAlerts: [],
+  latestHeaderAudit: null,
   externalServices: [],
   recentPermissionEvents: [],
   sitePermissions: [],
@@ -1006,6 +1011,13 @@ export const useBrowserStore = create<BrowserStoreState>((set, get) => ({
     const api = window.octaAPI;
     if (!api) return;
     const downloads = await api.downloads.clear();
+    set({ downloads });
+  },
+
+  deleteDownloadFile: async (downloadId) => {
+    const api = window.octaAPI;
+    if (!api) return;
+    const downloads = await api.downloads.deleteFile(downloadId);
     set({ downloads });
   },
 
