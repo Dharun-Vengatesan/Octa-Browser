@@ -9,7 +9,8 @@ import {
   mapElectronPermission,
   shouldStripCookies,
   stripHeaderCaseInsensitive,
-  stripTrackingUrlParams
+  stripTrackingUrlParams,
+  upgradeHttpToHttps
 } from '../electron/privacy/privacyRules';
 
 describe('privacyRules', () => {
@@ -115,5 +116,18 @@ describe('privacyRules', () => {
 
     expect(isPunycodeHost('https://xn--pple-43d.com/login')).toBe(true);
     expect(isPunycodeHost('https://apple.com/')).toBe(false);
+
+    expect(upgradeHttpToHttps('http://example.com:80/docs?a=1')).toEqual({
+      url: 'https://example.com/docs?a=1',
+      upgraded: true
+    });
+    expect(upgradeHttpToHttps('http://127.0.0.1:5173/health')).toEqual({
+      url: 'http://127.0.0.1:5173/health',
+      upgraded: false
+    });
+    expect(upgradeHttpToHttps('http://localhost:8080/')).toEqual({
+      url: 'http://localhost:8080/',
+      upgraded: false
+    });
   });
 });

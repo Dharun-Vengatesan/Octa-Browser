@@ -316,3 +316,29 @@ export function isPunycodeHost(rawUrl: string): boolean {
     return false;
   }
 }
+
+export function upgradeHttpToHttps(rawUrl: string): { url: string; upgraded: boolean } {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'http:') {
+      return { url: rawUrl, upgraded: false };
+    }
+    const lowerHost = parsed.hostname.toLowerCase();
+    if (
+      lowerHost === '127.0.0.1' ||
+      lowerHost === 'localhost' ||
+      lowerHost === '::1' ||
+      lowerHost === '[::1]' ||
+      lowerHost.endsWith('.local')
+    ) {
+      return { url: rawUrl, upgraded: false };
+    }
+    parsed.protocol = 'https:';
+    if (parsed.port === '80') {
+      parsed.port = '';
+    }
+    return { url: parsed.toString(), upgraded: true };
+  } catch {
+    return { url: rawUrl, upgraded: false };
+  }
+}

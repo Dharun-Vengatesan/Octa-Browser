@@ -221,6 +221,15 @@ fun OctaMobileBrowserApp(
                         tint = if ((activeTab?.url ?: "").startsWith("https://")) OctaTeal else OctaAccent,
                         modifier = Modifier.size(16.dp)
                     )
+                    if (UrlSanitizer.isPunycodeHost(activeTab?.url ?: "")) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "IDN",
+                            color = OctaWarning,
+                            fontSize = 10.sp,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
                     Spacer(modifier = Modifier.width(8.dp))
                     Box(modifier = Modifier.weight(1f)) {
                         if (addressDraft.isEmpty()) {

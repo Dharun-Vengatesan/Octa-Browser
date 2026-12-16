@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs/promises';
 import path from 'node:path';
 import { app, BrowserWindow, session, webContents, type Session } from 'electron';
 import type {
@@ -15,7 +16,7 @@ import type {
   SecurityDefenseAlert,
   SecurityHeaderAudit
 } from '@octa/shared-types';
-import { SEARCH_PROVIDERS } from '@octa/shared-config';
+import { DOH_PROVIDERS, SEARCH_PROVIDERS } from '@octa/shared-config';
 import { IPC_CHANNELS } from '../ipc/channels';
 import type { LocalDatabase } from '../storage/LocalDatabase';
 import {
@@ -26,7 +27,8 @@ import {
   mapElectronPermission,
   shouldStripCookies,
   stripHeaderCaseInsensitive,
-  stripTrackingUrlParams
+  stripTrackingUrlParams,
+  upgradeHttpToHttps
 } from './privacyRules';
 
 export const WEB_SESSION_PARTITION = 'persist:octa-web';
@@ -85,6 +87,14 @@ export class PrivacyGuard {
     this.webSession = session.fromPartition(WEB_SESSION_PARTITION);
 
     this.configureShellCsp(deps.isDev);
+    this.applyNetworkHardening(deps.initialSettings);
+    app.on('web-contents-created', (_ev, wc) => {
+      if (!wc.isDestroyed() && wc.session === this.webSession) {
+        wc.setWebRTCIPHandlingPolicy(
+          this.settings.webrtcIpLock ? 'disable_non_proxied_udp' : 'default'
+        );
+      }
+    });
     this.configureWebSessionPermissions();
     this.configureWebSessionRequests();
     this.configureDownloads();
@@ -92,6 +102,39 @@ export class PrivacyGuard {
 
   updateSettings(next: AppSettings): void {
     this.settings = next;
+    this.applyNetworkHardening(next);
+  }
+
+  private applyNetworkHardening(settings: AppSettings): void {
+    const webrtcPolicy = settings.webrtcIpLock ? 'disable_non_proxied_udp' : 'default';
+    try {
+      for (const wc of webContents.getAllWebContents()) {
+        if (!wc.isDestroyed() && wc.session === this.webSession) {
+          wc.setWebRTCIPHandlingPolicy(webrtcPolicy);
+        }
+      }
+    } catch {
+      // Ignore if webContents enumeration is unavailable in headless/test harness.
+    }
+
+    try {
+      const doh = DOH_PROVIDERS[settings.dohProvider] ?? DOH_PROVIDERS.system;
+      if (doh.id !== 'system' && doh.template) {
+        app.configureHostResolver({
+          enableBuiltInResolver: true,
+          secureDnsMode: 'secure',
+          secureDnsServers: [doh.template]
+        });
+      } else {
+        app.configureHostResolver({
+          enableBuiltInResolver: false,
+          secureDnsMode: 'off',
+          secureDnsServers: []
+        });
+      }
+    } catch {
+      // configureHostResolver is only supported when app is ready in Electron runtime.
+    }
   }
 
   private configureShellCsp(isDev: boolean): void {
@@ -367,6 +410,20 @@ export class PrivacyGuard {
           ? this.getTabInfoForWebContents(details.webContentsId)
           : null;
 
+      if (this.settings.httpsOnlyMode && details.resourceType === 'mainFrame') {
+        const httpsCheck = upgradeHttpToHttps(details.url);
+        if (httpsCheck.upgraded && httpsCheck.url !== details.url) {
+          this.recordSecurityAlert({
+            category: 'https-upgrade',
+            severity: 'info',
+            detail: `Upgraded plaintext HTTP navigation to HTTPS.`,
+            target: hostname
+          });
+          callback({ redirectURL: httpsCheck.url });
+          return;
+        }
+      }
+
       const firstPartyUrl = this.getFirstPartyUrlForRequest(details);
       const thirdParty =
         details.resourceType !== 'mainFrame' && isThirdPartyRequest(details.url, firstPartyUrl);
@@ -529,7 +586,7 @@ export class PrivacyGuard {
         }
       };
 
-      const recordState = (state: DownloadEntry['state']) => {
+      const recordState = (state: DownloadEntry['state'], sha256?: string | null) => {
         this.db.upsertDownload({
           id,
           filename: safeName,
@@ -540,6 +597,7 @@ export class PrivacyGuard {
           state,
           riskLevel: risk.riskLevel,
           riskReason: risk.reason,
+          sha256: sha256 ?? null,
           startedAt
         });
         emitList();
@@ -571,7 +629,18 @@ export class PrivacyGuard {
             : state === 'cancelled'
               ? 'cancelled'
               : 'interrupted';
-        recordState(mapped);
+        if (mapped !== 'completed') {
+          recordState(mapped, null);
+          return;
+        }
+        const finalPath = item.getSavePath() || savePath;
+        void fs
+          .readFile(finalPath)
+          .then((buf) => crypto.createHash('sha256').update(buf).digest('hex'))
+          .catch(() => null)
+          .then((hash) => {
+            recordState('completed', hash);
+          });
       });
     });
   }

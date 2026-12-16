@@ -6,6 +6,7 @@ import type {
   AppSettings,
   ClearDataOptions,
   CookiePolicy,
+  DohProviderId,
   PermissionKey,
   PermissionPolicy,
   SearchProviderId,
@@ -14,7 +15,7 @@ import type {
   VoiceConfiguration,
   VoicePipelineStatus
 } from '@octa/shared-types';
-import { SEARCH_PROVIDERS } from '@octa/shared-config';
+import { DOH_PROVIDERS, SEARCH_PROVIDERS } from '@octa/shared-config';
 
 interface SettingsPageProps {
   settings: AppSettings;
@@ -244,6 +245,64 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 type="checkbox"
                 checked={settings.sendDoNotTrack}
                 onChange={(e) => void onUpdateSettings({ sendDoNotTrack: e.target.checked })}
+                className="h-4 w-4 accent-octa-accent"
+              />
+            </label>
+
+            <label className="flex items-center justify-between rounded-lg border border-octa-border bg-octa-bg px-3.5 py-2.5">
+              <div>
+                <div className="text-xs font-medium text-octa-text">HTTPS-Only Mode</div>
+                <div className="text-[11px] text-octa-muted">
+                  Automatically upgrades public plaintext http:// navigations to HTTPS (exempting
+                  localhost/127.0.0.1).
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                checked={settings.httpsOnlyMode}
+                onChange={(e) => void onUpdateSettings({ httpsOnlyMode: e.target.checked })}
+                className="h-4 w-4 accent-octa-accent"
+              />
+            </label>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-octa-border bg-octa-bg px-3.5 py-2.5">
+              <div>
+                <div className="text-xs font-medium text-octa-text">
+                  DNS-over-HTTPS (Encrypted DNS)
+                </div>
+                <div className="text-[11px] text-octa-muted">
+                  {DOH_PROVIDERS[settings.dohProvider]?.note}
+                </div>
+              </div>
+              <select
+                aria-label="DNS-over-HTTPS provider"
+                value={settings.dohProvider}
+                onChange={(e) =>
+                  void onUpdateSettings({ dohProvider: e.target.value as DohProviderId })
+                }
+                className="rounded border border-octa-border bg-octa-surface px-2.5 py-1.5 text-xs text-octa-text"
+              >
+                {Object.values(DOH_PROVIDERS).map((provider) => (
+                  <option key={provider.id} value={provider.id}>
+                    {provider.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <label className="flex items-center justify-between rounded-lg border border-octa-border bg-octa-bg px-3.5 py-2.5">
+              <div>
+                <div className="text-xs font-medium text-octa-text">
+                  WebRTC IP Leak Lock
+                </div>
+                <div className="text-[11px] text-octa-muted">
+                  Enforces disable_non_proxied_udp on persist:octa-web to prevent local LAN IP leaks.
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                checked={settings.webrtcIpLock}
+                onChange={(e) => void onUpdateSettings({ webrtcIpLock: e.target.checked })}
                 className="h-4 w-4 accent-octa-accent"
               />
             </label>

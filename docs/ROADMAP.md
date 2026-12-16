@@ -41,3 +41,16 @@
 - [x] Route-level React code splitting (`React.lazy` + `Suspense`) & live memory telemetry (`octa:system:metrics`)
 - [x] Automated security hardening tests (`test_security.py` & `security.spec.ts`)
 - [x] Cross-platform packaging config (`electron-builder.yml`) & verified Windows NSIS installer (`OCTA Setup 0.1.0.exe`)
+
+## Phase 7 — Live Assistant, Autopilot, Intelligence & Local Voice — Completed
+- [x] OCTA Live continuous chat sidebar with SQLite history and configurable Ollama models
+- [x] OCTA Autopilot allowlisted browser actions, `Downloads` tracking, sensitive-action approvals, and Emergency Stop
+- [x] Multi-tab Intelligence diff/summaries and local scheduled research tasks
+- [x] Optional local `whisper.cpp`, `piper`, and VAD voice pipeline with graceful offline degradation
+
+## Phase 8 — Blue-Team Browser Hardening & Android Privacy Companion — Completed
+- [x] Active cryptominer/fingerprinter blocking, tracking query-param stripping, cross-site `Referer` trimming, and live HTTP security headers audit
+- [x] HTML smuggling / high-risk script download cancellation (`will-download`), local SHA-256 verification, and scoped file deletion
+- [x] HTTPS-Only navigation upgrades (loopback-exempt), configurable DNS-over-HTTPS (DoH), WebRTC IP leak lock (`disable_non_proxied_udp`), and IDN/Punycode badges
+- [x] Authorized local Pen-Test vs. Defense Playwright E2E suite (`defense.spec.ts`)
+- [x] Android GeckoView privacy browser (`apps/mobile-android`) with Strict ETP, Total Cookie Protection, DoH (TRR), cryptominer/fingerprinter blocking, Punycode indicator, and GitHub Actions APK CI

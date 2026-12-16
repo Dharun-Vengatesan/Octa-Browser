@@ -127,6 +127,7 @@ export interface OctaBridgeAPI {
   downloads: {
     list: () => Promise<DownloadEntry[]>;
     clear: () => Promise<DownloadEntry[]>;
+    deleteFile: (downloadId: string) => Promise<DownloadEntry[]>;
     onUpdated: (listener: (downloads: DownloadEntry[]) => void) => () => void;
   };
   autopilot: {
@@ -283,6 +284,7 @@ const octaAPI: OctaBridgeAPI = {
   downloads: {
     list: () => ipcRenderer.invoke(IPC_CHANNELS.DOWNLOADS_LIST),
     clear: () => ipcRenderer.invoke(IPC_CHANNELS.DOWNLOADS_CLEAR),
+    deleteFile: (downloadId) => ipcRenderer.invoke(IPC_CHANNELS.DOWNLOADS_DELETE_FILE, downloadId),
     onUpdated: (listener) => {
       const wrapped = (_event: Electron.IpcRendererEvent, list: DownloadEntry[]) => listener(list);
       ipcRenderer.on(IPC_CHANNELS.DOWNLOADS_UPDATED, wrapped);

@@ -109,7 +109,8 @@ object UrlSanitizer {
             return NavigationDecision.ConfirmExternalIntent(rawUrl, scheme)
         }
 
-        val upgraded = if (httpsOnly && scheme == "http") {
+        val isLoopback = parsed.host?.lowercase() in setOf("127.0.0.1", "localhost", "::1")
+        val upgraded = if (httpsOnly && scheme == "http" && !isLoopback) {
             URI(
                 "https",
                 parsed.userInfo,
@@ -172,6 +173,15 @@ object UrlSanitizer {
         return SanitizedUrlResult(rebuilt, stripped)
     }
 
+    fun isPunycodeHost(rawUrl: String): Boolean {
+        val host = try {
+            URI(rawUrl).host ?: rawUrl
+        } catch (_: Exception) {
+            return false
+        }.lowercase()
+        return host.split('.').any { it.startsWith("xn--") }
+    }
+
     fun classifyHost(urlOrHost: String): TrackerCategory {
         val host = try {
             URI(urlOrHost).host ?: urlOrHost
@@ -180,11 +190,15 @@ object UrlSanitizer {
         }.lowercase()
 
         return when {
+            host.contains("coinhive") || host.contains("coin-hive") || host.contains("crypto-loot") ||
+                host.contains("jsecoin") || host.contains("minero") ->
+                TrackerCategory.CRYPTOMINER
             host.contains("doubleclick") || host.contains("adservice") || host.contains("googlesyndication") ->
                 TrackerCategory.ADVERTISING
             host.contains("facebook") || host.contains("connect.facebook") || host.contains("platform.twitter") ->
                 TrackerCategory.SOCIAL
-            host.contains("fingerprint") || host.contains("hotjar") || host.contains("fullstory") ->
+            host.contains("fingerprint") || host.contains("fpjs") || host.contains("datadome") ||
+                host.contains("perimeterx") || host.contains("hotjar") || host.contains("fullstory") ->
                 TrackerCategory.FINGERPRINTER
             else -> TrackerCategory.ANALYTICS
         }

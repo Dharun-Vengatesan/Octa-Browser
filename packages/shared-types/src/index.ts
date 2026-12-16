@@ -17,6 +17,8 @@ export type PermissionPolicies = Record<PermissionKey, PermissionPolicy>;
 
 export type CookiePolicy = 'allow_all' | 'block_third_party' | 'block_all';
 
+export type DohProviderId = 'system' | 'quad9' | 'cloudflare' | 'mullvad';
+
 export interface SitePermissionOverride {
   origin: string;
   permission: PermissionKey;
@@ -173,6 +175,9 @@ export interface AppSettings {
   trackerGuardEnabled: boolean;
   cookiePolicy: CookiePolicy;
   sendDoNotTrack: boolean;
+  httpsOnlyMode: boolean;
+  dohProvider: DohProviderId;
+  webrtcIpLock: boolean;
   saveBrowsingHistory: boolean;
   saveSearchHistory: boolean;
   preferAISearchFromHome: boolean;
@@ -217,7 +222,12 @@ export interface SecurityHeaderAudit {
 
 export interface SecurityDefenseAlert {
   id: string;
-  category: 'html-smuggling' | 'dangerous-download' | 'cryptominer' | 'tracking-param';
+  category:
+    | 'html-smuggling'
+    | 'dangerous-download'
+    | 'cryptominer'
+    | 'tracking-param'
+    | 'https-upgrade';
   severity: 'high' | 'medium' | 'info';
   detail: string;
   target: string;
@@ -536,6 +546,7 @@ export interface DownloadEntry {
   state: 'progressing' | 'completed' | 'cancelled' | 'interrupted';
   riskLevel?: 'safe' | 'caution' | 'high-risk';
   riskReason?: string | null;
+  sha256?: string | null;
   startedAt: string;
 }
 

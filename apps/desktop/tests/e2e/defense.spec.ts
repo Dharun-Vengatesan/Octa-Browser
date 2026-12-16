@@ -40,6 +40,30 @@ test.beforeAll(async () => {
       return;
     }
 
+    if (req.url?.startsWith('/safe-file')) {
+      res.writeHead(200, {
+        'Content-Type': 'text/plain; charset=utf-8',
+        'Content-Disposition': 'attachment; filename="octa-verified.txt"'
+      });
+      res.end('octa-safe-bytes');
+      return;
+    }
+
+    if (req.url?.startsWith('/safe-download')) {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(`<!doctype html>
+<html>
+  <head><title>Safe Download Probe</title></head>
+  <body>
+    <a id="safe-link" href="${baseUrl}/safe-file">Download Text</a>
+    <script>
+      setTimeout(() => document.getElementById('safe-link').click(), 120);
+    </script>
+  </body>
+</html>`);
+      return;
+    }
+
     if (req.url?.startsWith('/spoof')) {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
       res.end(`<!doctype html>
@@ -157,6 +181,25 @@ test('Blue-Team Defense vs Pen-Test QA: param stripping, cryptominer block, head
       timeout: 15000
     });
     await expect(addressInput).toHaveValue(`${baseUrl}/actual-target`);
+
+    // 5. Completed safe download computes SHA-256 and supports scoped file deletion
+    await addressInput.fill(`${baseUrl}/safe-download`);
+    await addressInput.press('Enter');
+    await window.getByRole('button', { name: 'Downloads' }).click();
+    await expect(window.getByText('octa-verified.txt', { exact: true })).toBeVisible({
+      timeout: 15000
+    });
+    await expect(window.getByText(/SHA-256:\s*[a-f0-9]{64}/i)).toBeVisible({ timeout: 10000 });
+    await window.getByRole('button', { name: 'Delete' }).first().click();
+    await expect(window.getByText('octa-verified.txt', { exact: true })).toHaveCount(0);
+
+    // 6. Transport & WebRTC hardening settings persist cleanly
+    await addressInput.fill('octa://settings');
+    await addressInput.press('Enter');
+    await expect(window.getByText('HTTPS-Only Mode')).toBeVisible({ timeout: 10000 });
+    await expect(window.getByText('WebRTC IP Leak Lock')).toBeVisible();
+    await window.getByLabel('DNS-over-HTTPS provider').selectOption('quad9');
+    await expect(window.getByLabel('DNS-over-HTTPS provider')).toHaveValue('quad9');
   } finally {
     await electronApp.close();
   }

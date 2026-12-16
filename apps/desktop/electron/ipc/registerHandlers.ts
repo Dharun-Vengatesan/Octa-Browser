@@ -328,6 +328,27 @@ export function registerIpcHandlers(deps: {
     db.clearDownloads();
     return [];
   });
+  handle(IPC_CHANNELS.DOWNLOADS_DELETE_FILE, (downloadId: string) => {
+    const entry = db.getDownloadById(String(downloadId ?? ''));
+    if (entry?.savePath) {
+      const downloadsDir = path.resolve(app.getPath('downloads'));
+      const resolvedTarget = path.resolve(entry.savePath);
+      const rel = path.relative(downloadsDir, resolvedTarget);
+      if (rel && !rel.startsWith('..') && !path.isAbsolute(rel)) {
+        try {
+          if (fs.existsSync(resolvedTarget)) {
+            fs.unlinkSync(resolvedTarget);
+          }
+        } catch {
+          // Ignore file removal error if already removed externally.
+        }
+      }
+    }
+    if (entry) {
+      db.deleteDownloadRecord(entry.id);
+    }
+    return db.listDownloads();
+  });
 
   handle(IPC_CHANNELS.AUTOPILOT_GET_STATE, () => autopilot.getState());
   handle(IPC_CHANNELS.AUTOPILOT_SET_ENABLED, (enabled: boolean) =>
