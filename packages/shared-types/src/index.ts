@@ -203,6 +203,27 @@ export interface PermissionEvent {
   timestamp: string;
 }
 
+export interface SecurityHeaderAudit {
+  url: string;
+  isHttps: boolean;
+  csp: boolean;
+  hsts: boolean;
+  xFrameOptions: boolean;
+  xContentTypeOptions: boolean;
+  referrerPolicy: boolean;
+  permissionsPolicy: boolean;
+  auditedAt: string;
+}
+
+export interface SecurityDefenseAlert {
+  id: string;
+  category: 'html-smuggling' | 'dangerous-download' | 'cryptominer' | 'tracking-param';
+  severity: 'high' | 'medium' | 'info';
+  detail: string;
+  target: string;
+  timestamp: string;
+}
+
 export interface PrivacyRuntimeSnapshot {
   aiMode: AIMode;
   aiProviderName: string;
@@ -213,8 +234,12 @@ export interface PrivacyRuntimeSnapshot {
   blockedRequestsCount: number;
   allowedRequestsCount: number;
   cookiesStrippedCount: number;
+  strippedParamsCount: number;
+  blockedDownloadsCount: number;
   recentBlockedDomains: string[];
   recentRequests: RequestLogEntry[];
+  recentSecurityAlerts: SecurityDefenseAlert[];
+  latestHeaderAudit: SecurityHeaderAudit | null;
   externalServices: ExternalServiceSummary[];
   recentPermissionEvents: PermissionEvent[];
   sitePermissions: SitePermissionOverride[];
@@ -509,6 +534,8 @@ export interface DownloadEntry {
   totalBytes: number;
   receivedBytes: number;
   state: 'progressing' | 'completed' | 'cancelled' | 'interrupted';
+  riskLevel?: 'safe' | 'caution' | 'high-risk';
+  riskReason?: string | null;
   startedAt: string;
 }
 

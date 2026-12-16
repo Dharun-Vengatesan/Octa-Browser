@@ -70,7 +70,21 @@ export const DownloadsPage: React.FC<DownloadsPageProps> = ({
                       <span className="truncate font-semibold text-octa-text">
                         {item.filename}
                       </span>
+                      {item.riskLevel && item.riskLevel !== 'safe' && (
+                        <span
+                          className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase ${
+                            item.riskLevel === 'high-risk'
+                              ? 'bg-octa-danger/20 text-octa-danger'
+                              : 'bg-octa-warning/20 text-octa-warning'
+                          }`}
+                        >
+                          {item.riskLevel}
+                        </span>
+                      )}
                     </div>
+                    {item.riskReason && (
+                      <div className="mt-1 text-[11px] text-octa-warning">{item.riskReason}</div>
+                    )}
                     <div className="mt-1 truncate font-mono text-[10px] text-octa-muted">
                       {item.savePath}
                     </div>

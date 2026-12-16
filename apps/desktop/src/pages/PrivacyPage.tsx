@@ -144,9 +144,108 @@ export const PrivacyPage: React.FC<PrivacyPageProps> = ({
               {privacy.blockedRequestsCount} blocked / {privacy.allowedRequestsCount} allowed
             </div>
             <div className="mt-1 text-[11px] text-octa-muted">
-              Tracker Guard: {privacy.trackerGuardEnabled ? 'Enabled' : 'Disabled'}
+              Tracker Guard: {privacy.trackerGuardEnabled ? 'Enabled' : 'Disabled'} · Params
+              stripped: {privacy.strippedParamsCount}
             </div>
           </div>
+        </div>
+
+        {/* Active Security Defense & HTTP Header Audit */}
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <section className="rounded-xl border border-octa-border bg-octa-surface p-4">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-octa-muted">
+                Active Security Defense Alerts ({privacy.recentSecurityAlerts.length})
+              </h2>
+              <span className="font-mono text-[11px] text-octa-warning">
+                Blocked Downloads: {privacy.blockedDownloadsCount}
+              </span>
+            </div>
+            {privacy.recentSecurityAlerts.length === 0 ? (
+              <p className="text-xs text-octa-muted">
+                No smuggling, cryptominer, or dangerous download events intercepted yet.
+              </p>
+            ) : (
+              <div className="flex max-h-44 flex-col gap-1.5 overflow-y-auto text-xs">
+                {privacy.recentSecurityAlerts.map((alert) => (
+                  <div
+                    key={alert.id}
+                    className="rounded-lg border border-octa-border bg-octa-bg px-3 py-2"
+                  >
+                    <div className="flex items-center justify-between font-mono text-[10px]">
+                      <span
+                        className={`uppercase font-semibold ${
+                          alert.severity === 'high'
+                            ? 'text-octa-danger'
+                            : alert.severity === 'medium'
+                              ? 'text-octa-warning'
+                              : 'text-octa-accent'
+                        }`}
+                      >
+                        [{alert.category}] {alert.target}
+                      </span>
+                      <span className="text-octa-muted">
+                        {new Date(alert.timestamp).toLocaleTimeString()}
+                      </span>
+                    </div>
+                    <div className="mt-0.5 text-[11px] text-octa-text">{alert.detail}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section className="rounded-xl border border-octa-border bg-octa-surface p-4">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-octa-muted">
+                HTTP Security Headers Audit
+              </h2>
+              <span className="font-mono text-[10px] text-octa-muted">
+                {privacy.latestHeaderAudit
+                  ? privacy.latestHeaderAudit.isHttps
+                    ? 'HTTPS'
+                    : 'HTTP'
+                  : 'No Remote Page'}
+              </span>
+            </div>
+            {!privacy.latestHeaderAudit ? (
+              <p className="text-xs text-octa-muted">
+                Navigate to a website to inspect real HTTP security headers returned by the server.
+              </p>
+            ) : (
+              <div className="space-y-2 text-xs">
+                <div className="truncate font-mono text-[11px] text-octa-text">
+                  {privacy.latestHeaderAudit.url}
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {(
+                    [
+                      ['Content-Security-Policy', privacy.latestHeaderAudit.csp],
+                      ['Strict-Transport-Security', privacy.latestHeaderAudit.hsts],
+                      ['X-Frame-Options', privacy.latestHeaderAudit.xFrameOptions],
+                      ['X-Content-Type-Options', privacy.latestHeaderAudit.xContentTypeOptions],
+                      ['Referrer-Policy', privacy.latestHeaderAudit.referrerPolicy],
+                      ['Permissions-Policy', privacy.latestHeaderAudit.permissionsPolicy]
+                    ] as const
+                  ).map(([label, present]) => (
+                    <div
+                      key={label}
+                      className="flex items-center justify-between rounded border border-octa-border bg-octa-bg px-2.5 py-1.5 text-[11px]"
+                    >
+                      <span className="truncate text-octa-muted">{label}</span>
+                      <span
+                        className={`font-mono font-semibold ${
+                          present ? 'text-octa-teal' : 'text-octa-warning'
+                        }`}
+                      >
+                        {present ? 'Present' : 'Missing'}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </section>
         </div>
 
         {/* Search Disclosure + Active Permissions + Site Overrides */}

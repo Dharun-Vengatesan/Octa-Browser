@@ -137,6 +137,23 @@ export const AddressBar: React.FC<AddressBarProps> = ({
             className="min-w-0 flex-1 bg-transparent font-mono text-xs text-octa-text placeholder:font-sans placeholder:text-octa-muted focus:outline-none"
           />
 
+          {!activeTab.isInternal &&
+            (() => {
+              try {
+                const host = new URL(activeTab.url).hostname.toLowerCase();
+                return host.split('.').some((label) => label.startsWith('xn--'));
+              } catch {
+                return false;
+              }
+            })() && (
+              <span
+                title="Internationalized Domain Name (Punycode) detected — verify domain spelling carefully"
+                className="rounded bg-octa-warning/20 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-octa-warning"
+              >
+                IDN/Punycode
+              </span>
+            )}
+
           {!activeTab.isInternal && (
             <button
               type="button"
